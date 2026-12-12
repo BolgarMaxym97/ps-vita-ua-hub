@@ -1,0 +1,69 @@
+{
+ "v": 1,
+ "app": "1.0.0",
+ "hub": null,
+ "items": [
+  {
+   "slug": "rayman-legends",
+   "title": "Rayman Legends",
+   "version": "1.0.0",
+   "released": "2026-12-11",
+   "updated": "2026-12-11T16:33:49Z",
+   "description": "\u0423\u0441\u0456 \u0442\u0435\u043a\u0441\u0442\u0438 \u0433\u0440\u0438 \u0443\u043a\u0440\u0430\u0457\u043d\u0441\u044c\u043a\u043e\u044e: \u043c\u0435\u043d\u044e, \u043f\u0456\u0434\u043a\u0430\u0437\u043a\u0438, \u043e\u043f\u0438\u0441\u0438 \u0439 \u0440\u0456\u0432\u043d\u0456. \u0428\u0440\u0438\u0444\u0442 \u0434\u043e\u043f\u043e\u0432\u043d\u0435\u043d\u043e \u043b\u0456\u0442\u0435\u0440\u0430\u043c\u0438 \u0454 \u0456 \u0491. \u0412\u0441\u0442\u0443\u043f\u043d\u0438\u0439 \u0440\u043e\u043b\u0438\u043a \u0437 \u0443\u043a\u0440\u0430\u0457\u043d\u0441\u044c\u043a\u0438\u043c \u043e\u0437\u0432\u0443\u0447\u0435\u043d\u043d\u044f\u043c.",
+   "changelog": null,
+   "authors": "\u0410\u0432\u0442\u043e\u0440 \u043f\u0435\u0440\u0435\u043a\u043b\u0430\u0434\u0443: Art-Kandy\n\u0422\u0435\u0445\u043d\u0456\u0447\u043d\u0430 \u0434\u043e\u043f\u043e\u043c\u043e\u0433\u0430: \u0410\u0440\u0442\u0435\u043c 'RippeR' \u0417\u0430\u0434\u043e\u0440\u043e\u0436\u043d\u0456\u0439\n\u0406\u043d\u0442\u0435\u0433\u0440\u0430\u0446\u0456\u044f \u0437 PS Vita: Max Bolhar and Claude",
+   "authors_url": null,
+   "text": 100,
+   "textures": null,
+   "voice": false,
+   "hint": "\u0423 \u043d\u0430\u043b\u0430\u0448\u0442\u0443\u0432\u0430\u043d\u043d\u044f\u0445 \u0433\u0440\u0438 \u0432\u0438\u0431\u0435\u0440\u0438 English",
+   "min_app": null,
+   "installs": 0,
+   "icon": null,
+   "banner": null,
+   "screenshots": [],
+   "variants": [
+    {
+     "tid": "PCSB00360",
+     "app_ver": "01.01",
+     "region": "EU",
+     "space": 425340082,
+     "files": [
+      {
+       "path": "data/Video/Cine_GameIntro.mp4",
+       "kind": "delta",
+       "source": "app",
+       "src": {
+        "size": 28489392,
+        "sha256": "fd0a955a44ccd029354cb71f3e41591a5b75401e88a19357c70c892e8e2d546c"
+       },
+       "dst": {
+        "size": 28512155,
+        "sha256": "98a0236fa3c4599bac4b28a269c78822f8941f1e55f77f08e0b27feb91c5431f"
+       },
+       "key": "rayman-legends/1.0.0/PCSB00360-0101/data/Video/Cine_GameIntro.mp4.vcdiff",
+       "size": 1266757,
+       "sha256": "e20e539c03d4de802069bf97b6a2b3eb210951d3d56865a0c40e835c7dada536"
+      },
+      {
+       "path": "data/patch_VITA.ipk",
+       "kind": "delta",
+       "source": "patch",
+       "src": {
+        "size": 393900333,
+        "sha256": "ec57e8aee441484778a197074840a653356d3d74b5ac37657f45e899690861c9"
+       },
+       "dst": {
+        "size": 395087618,
+        "sha256": "4a83235b44a676ac024581aae50d06f91af47b39f2077c79575d373510ca0f43"
+       },
+       "key": "rayman-legends/1.0.0/PCSB00360-0101/data/patch_VITA.ipk.vcdiff",
+       "size": 473552,
+       "sha256": "74cf6e217337bf166112581c4a39c790d103dc820946b9877288f5010031cad5"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

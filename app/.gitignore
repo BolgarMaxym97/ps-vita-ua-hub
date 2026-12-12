@@ -1,0 +1,4 @@
+build-vita/
+build-host/
+compile_flags.txt
+.DS_Store

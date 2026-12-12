@@ -1,0 +1,35 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	// Catalog, files and install statistics for the «PS Vita UA Hub» app. See docs/DEPLOY.md.
+	// Separate from 3DS UA Hub: its own Worker, D1 and R2.
+	"name": "psvita-ua-hub",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-10-01",
+	"workers_dev": true,
+	// One address only: no per-version preview URLs.
+	"preview_urls": false,
+	// Off on purpose: Workers Logs would keep each request's metadata, client IP included,
+	// and the app promises that no IP is stored.
+	"observability": {
+		"enabled": false
+	},
+	"vars": {
+		// How long one built catalog is served from memory (src/catalog.ts); the tests set 0.
+		"CATALOG_CACHE_SECONDS": "60"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "psvita-ua-hub",
+			// From `npx wrangler d1 create psvita-ua-hub` (docs/DEPLOY.md).
+			"database_id": "f42cf85b-2883-4723-a500-09a104f58577",
+			"migrations_dir": "migrations"
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "FILES",
+			"bucket_name": "psvita-ua-hub-files"
+		}
+	]
+}

@@ -1,0 +1,13 @@
+# builds and local files
+build-*/
+node_modules/
+.wrangler/
+.dev.vars
+work/
+__pycache__/
+*.vpk
+.idea/
+.claude/
+.DS_Store
+# the stage 1 prototype: replaced by app/, kept only locally
+proto/

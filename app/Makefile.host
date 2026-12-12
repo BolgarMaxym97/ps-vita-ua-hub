@@ -1,0 +1,58 @@
+# Host (macOS) build of the portable core + tests.
+#   make -f Makefile.host test
+# vcd_test needs the Rayman pilot files (../../rayman-legends-ps-vita-ua/work) and is skipped without them.
+OPENSSL ?= /opt/homebrew/opt/openssl@3
+CC ?= cc
+XD3_DEFS := -DXD3_ENCODER=0 -DSECONDARY_DJW=1 -DSECONDARY_FGK=0 -DSECONDARY_LZMA=0 \
+  -DXD3_MAIN=0 -DREGRESSION_TEST=0 -DSHELL_TESTS=0 -DEXTERNAL_COMPRESSION=0 -DVCDIFF_TOOLS=0 \
+  -DXD3_USE_LARGEFILE64=1 -DSIZEOF_SIZE_T=8 -DSIZEOF_UNSIGNED_LONG_LONG=8
+CFLAGS := -std=gnu11 -O1 -g -Wall -fsanitize=address,undefined -Icore -Ivendor/xdelta3 -Ivendor/cjson -I$(OPENSSL)/include $(XD3_DEFS) -Wno-deprecated-declarations
+LDFLAGS := -fsanitize=address,undefined -L$(OPENSSL)/lib -lcrypto
+B := build-host
+RL := ../../rayman-legends-ps-vita-ua/work
+RL_SRC := $(RL)/dec/patch/data/patch_VITA.ipk
+RL_DELTA := $(RL)/hub/r2/rayman-legends/1.0.0/PCSB00360-0101/data/patch_VITA.ipk.vcdiff
+RL_SHA := 4a83235b44a676ac024581aae50d06f91af47b39f2077c79575d373510ca0f43
+
+CJSON := vendor/cjson/cJSON.c
+XD3 := vendor/xdelta3/xdelta3.c
+TESTS := catalog_test taicfg_test games_test view_test
+
+.PHONY: test clean
+test: $(addprefix $(B)/,$(TESTS)) $(B)/vcd_test $(B)/install_test
+	$(B)/catalog_test tests/fixtures/catalog.json
+	$(B)/taicfg_test
+	$(B)/view_test
+	rm -rf $(B)/games && mkdir -p $(B)/games && $(B)/games_test $(B)/games
+	rm -rf $(B)/inst && mkdir -p $(B)/inst && $(B)/install_test $(B)/inst
+	@if [ -f $(RL_SRC) ]; then $(B)/vcd_test $(RL_SRC) $(RL_DELTA) $(RL_SHA); \
+	 else echo "vcd_test: skipped (no Rayman work files)"; fi
+
+$(B):
+	mkdir -p $@
+
+$(B)/catalog_test: tests/catalog_test.c core/catalog.c $(CJSON) | $(B)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
+$(B)/view_test: tests/view_test.c core/view.c core/catalog.c $(CJSON) | $(B)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
+$(B)/games_test: tests/games_test.c core/games.c core/sfo.c | $(B)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
+$(B)/taicfg_test: tests/taicfg_test.c core/taicfg.c | $(B)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
+# install_test: core under sanitizers, xdelta3 built plainly (vendored, slow under ASan)
+$(B)/xdelta3.o: $(XD3) | $(B)
+	$(CC) -std=gnu11 -O2 -Ivendor/xdelta3 $(XD3_DEFS) -c $< -o $@
+
+$(B)/install_test: tests/install_test.c core/install.c core/state.c core/fsx.c core/games.c core/sfo.c core/catalog.c core/vcd.c $(CJSON) $(B)/xdelta3.o | $(B)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
+# xdelta3 without sanitizers: it is vendored and slow under ASan
+$(B)/vcd_test: tests/vcd_test.c core/vcd.c $(XD3) | $(B)
+	$(CC) -std=gnu11 -O2 -Icore -Ivendor/xdelta3 -I$(OPENSSL)/include $(XD3_DEFS) $^ -o $@ -L$(OPENSSL)/lib -lcrypto
+
+clean:
+	rm -rf $(B)
