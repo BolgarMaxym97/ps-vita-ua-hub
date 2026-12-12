@@ -53,7 +53,12 @@ def check_path(path):
 
 def encode(original, modified, delta):
     # DJW secondary compression (the Hub's xdelta3 has no LZMA), no app header: same bytes every run.
-    subprocess.run(["xdelta3", "-e", "-9", "-S", "djw", "-A", "-f", "-s", original, modified, delta], check=True)
+    # The source window covers the whole original: with the default 64 MiB, data moved far away is stored again.
+    window = 64 << 20
+    while window < os.path.getsize(original):
+        window *= 2
+    subprocess.run(["xdelta3", "-e", "-9", "-S", "djw", "-A", "-B", str(window), "-f", "-s", original, modified, delta],
+                   check=True)
     with tempfile.NamedTemporaryFile(dir=os.path.dirname(delta), delete=False) as tmp:
         check = tmp.name
     try:
