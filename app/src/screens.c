@@ -545,6 +545,10 @@ static void scr_game(void) {
   const CatItem *it = e->item;
   w_game_header(it);
   float lx = 26, lw = SCR_W - 26 - 330 - 22 - 26, rx = SCR_W - 26 - 330, rw = 330, y = 192;
+  /* the description scrolls by whole lines; back to its top for another game */
+  static int desc_top, desc_of = -1, desc_drag;
+  if (desc_of != app.cur) desc_top = desc_drag = 0, desc_of = app.cur;
+  int desc_max = 0;
 
   /* left: status chip, meta, what is translated */
   char chip[80], v1[16], v2[16];
@@ -622,12 +626,21 @@ static void scr_game(void) {
     }
     float bottom = FOOTER_Y - 16 - 14 - na * 19 - (na ? 10 : 0);
     int lines = (int)((bottom - ty) / 21);
-    if (lines > 0) gfx_text_wrap(lx + 16, ty, lw - 32, lines, 21, W_REG, 14, update ? C_TEXT : C_MUTED, update ? it->changelog : it->description);
+    if (lines > 0) {
+      int total = gfx_text_wrap_from(lx + 16, ty, lw - 32, desc_top, lines, 21, W_REG, 14, update ? C_TEXT : C_MUTED, update ? it->changelog : it->description);
+      desc_max = total > lines ? total - lines : 0;
+      if (desc_top > desc_max) desc_top = desc_max;
+      if (desc_max) { /* a thin bar at the card's right edge */
+        float th = lines * 21.0f, bh = th * lines / total;
+        gfx_rrect(lx + lw - 9, ty, 3, th, 1.5f, C_RAISED);
+        gfx_rrect(lx + lw - 9, ty + (th - bh) * desc_top / desc_max, 3, bh, 1.5f, C_MUTED);
+      }
+    }
     for (int k = 0; k < na; k++) gfx_text_fit(lx + 16, FOOTER_Y - 16 - 14 - (na - k) * 19, lw - 32, W_REG, 13, C_DIM, auth[k]);
   }
 
   /* right: checks and the main action */
-  Hint h[5];
+  Hint h[6];
   int nh = 0;
   float ry = y;
   char a[96], b[96];
@@ -710,8 +723,18 @@ static void scr_game(void) {
   if (e->inst) h[nh++] = HINT(BTN_SQUARE, G_SQUARE, "Видалити");
   if (e->state == GS_UPDATE) h[nh++] = HINT(BTN_TRIANGLE, G_TRIANGLE, "Запустити гру");
   if (it->nshots) h[nh++] = HINT_KEY(BTN_R, "R", "Скріншоти");
+  if (desc_max) h[nh++] = HINT_KEY(BTN_DOWN, "↑↓", "Опис");
   h[nh++] = HINT(BTN_CIRCLE, G_CIRCLE, "Назад");
   w_footer(h, nh, NULL);
+
+  /* D-pad or a finger scrolls the description */
+  if (input_repeat(BTN_DOWN) && desc_top < desc_max) desc_top++;
+  if (input_repeat(BTN_UP) && desc_top > 0) desc_top--;
+  desc_drag += input_drag_dy();
+  for (; desc_drag <= -21; desc_drag += 21)
+    if (desc_top < desc_max) desc_top++;
+  for (; desc_drag >= 21; desc_drag -= 21)
+    if (desc_top > 0) desc_top--;
 
   if (input_pressed(BTN_CROSS) && can_act && action) {
     if (e->state == GS_INSTALLED) app_log("launch %s: 0x%08X", e->game->tid, launch_game(e->game->tid));

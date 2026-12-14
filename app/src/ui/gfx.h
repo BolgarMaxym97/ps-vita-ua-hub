@@ -53,6 +53,10 @@ void gfx_text_fit(float x, float y, float max_w, Weight w, int size, uint32_t rg
 /* Wrapped into max_w, at most max_lines, line_h apart (0: 1.5 em). Returns the height used. */
 int gfx_text_wrap(float x, float y, float max_w, int max_lines, int line_h, Weight w, int size, uint32_t rgb, const char *s);
 
+/* Lines first.. first+max_lines-1 of the wrapped text, for scrolling. Returns how many lines the
+ * whole text wraps into (at most 64). */
+int gfx_text_wrap_from(float x, float y, float max_w, int first, int max_lines, int line_h, Weight w, int size, uint32_t rgb, const char *s);
+
 /* The same, each line centred on cx. */
 int gfx_text_wrap_c(float cx, float y, float max_w, int max_lines, int line_h, Weight w, int size, uint32_t rgb, const char *s);
 

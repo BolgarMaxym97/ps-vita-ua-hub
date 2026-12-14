@@ -183,6 +183,16 @@ int gfx_text_wrap(float x, float y, float max_w, int max_lines, int line_h, Weig
   return n * line_h;
 }
 
+int gfx_text_wrap_from(float x, float y, float max_w, int first, int max_lines, int line_h, Weight w, int size, uint32_t rgb, const char *s) {
+  static char lines[64][256];
+  if (line_h <= 0) line_h = (int)(size * 1.5f + 0.5f);
+  FontSpec f = {w, size};
+  int n = wrap_text(s, (int)max_w, gfx_measure, &f, lines, 64);
+  float pad = (line_h - size * LINE) / 2;
+  for (int i = first < 0 ? 0 : first; i < n && i < first + max_lines; i++) gfx_text(x, y + pad + (i - first) * line_h, w, size, rgb, lines[i]);
+  return n;
+}
+
 int gfx_text_wrap_c(float cx, float y, float max_w, int max_lines, int line_h, Weight w, int size, uint32_t rgb, const char *s) {
   static char lines[16][256];
   if (max_lines > 16) max_lines = 16;
