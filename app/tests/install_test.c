@@ -122,6 +122,8 @@ static void setup(void) {
   ORIG_A = strdup(p);
   snprintf(p, sizeof p, "%s/data/text.bin", SRC_PATCH), put(p, b, nb);
   ORIG_B = strdup(p);
+  /* the game with its update is one view: the update's files over the game's */
+  snprintf(p, sizeof p, "%s/data/movie.mp4", SRC_PATCH), put(p, a, na);
 
   /* translation 1.0.0: both patched, plus a new file */
   memcpy(a + 1000, "UKRAINIAN VOICE", 15), memcpy(b + 7, "ПРИВІТ", 12);
@@ -316,6 +318,68 @@ static void test_refusals(void) {
   state_free(&s);
 }
 
+/* A build for another version of the game: the same TID, other APP_VER. */
+static CatVariant other_build(const char *app_ver, int break_text) {
+  CatVariant v = v1;
+  snprintf(v.app_ver, sizeof v.app_ver, "%s", app_ver);
+  v.files = malloc(v1.nfiles * sizeof *v.files);
+  memcpy(v.files, v1.files, v1.nfiles * sizeof *v.files);
+  if (break_text) v.files[1].src_sha[0] = v.files[1].src_sha[0] == 'a' ? 'b' : 'a'; /* made from another text.bin */
+  return v;
+}
+
+static void test_probe_other_version(void) {
+  reset_faults();
+  State s;
+  assert(state_load(STATE, &s) == 0 && s.ninstalled == 0);
+  InstallResult r;
+  const CatVariant *v = NULL;
+
+  /* the game's files are the ones the build was made from: it fits, nothing downloaded */
+  assert(install_probe(&env, &item1, TID, &v, &r) == INST_OK && v == &v1 && fetches == 0);
+
+  /* installed on the game as it is (01.02): the record keeps the game's version, so it is not "changed" */
+  InstallEnv on_new = env;
+  on_new.game_ver = "01.02";
+  assert(install_run(&on_new, &s, &item1, v, &r) == INST_OK);
+  StInstall *in = state_find(&s, TID);
+  assert(strcmp(in->app_ver, "01.02") == 0);
+  Game g = {.app_ver = "01.02"};
+  assert(install_status(&env, in, &g) == STATUS_OK);
+  assert(install_remove(&env, &s, TID, &r) == INST_OK);
+
+  /* the newest build first; one whose original differs is skipped */
+  CatVariant bad = other_build("01.03", 1), two[2] = {v1, bad};
+  CatItem item = item1;
+  item.variants = two, item.nvariants = 2;
+  assert(install_probe(&env, &item, TID, &v, &r) == INST_OK && v == &two[0]);
+
+  /* no build fits: nothing downloaded, nothing pending, nothing installed */
+  item.variants = &bad, item.nvariants = 1;
+  fetches = 0;
+  assert(install_probe(&env, &item, TID, &v, &r) == INST_NO_FIT && !v && fetches == 0);
+  assert(s.pending.op == OP_NONE && s.ninstalled == 0);
+
+  /* a file in rePatch is out of the way while the original is read, and back after */
+  char t[600], aside[700];
+  target(t, "data/text.bin");
+  put(t, "someone else's mod", 18);
+  snprintf(aside, sizeof aside, "%s.uahub-aside", t);
+  assert(install_probe(&env, &item1, TID, &v, &r) == INST_OK && fsx_size(t) == 18 && !fsx_exists(aside));
+  /* a power cut left it aside: the next probe puts it back */
+  assert(fsx_replace(t, aside) == 0);
+  assert(install_probe(&env, &item1, TID, &v, &r) == INST_OK && fsx_size(t) == 18 && !fsx_exists(aside));
+  /* cancelled while reading: the file is back too */
+  cancel_after_writes = 0;
+  assert(install_probe(&env, &item1, TID, &v, &r) == INST_CANCELLED && fsx_size(t) == 18 && !fsx_exists(aside));
+  reset_faults();
+  remove(t);
+  snprintf(t, sizeof t, "%s/" TID, R);
+  fsx_remove_tree(t);
+  free(bad.files);
+  state_free(&s);
+}
+
 static void test_state_roundtrip(void) {
   char p[600];
   snprintf(p, sizeof p, "%s/rt/state.json", root);
@@ -348,7 +412,8 @@ int main(int argc, char **argv) {
   test_install_update_remove();
   test_power_cut_then_resume();
   test_cancel_during_apply_then_remove();
-  test_refusals();
+  test_probe_other_version();
+  test_refusals(); /* last: it breaks the game's text.bin */
   (void)M1, (void)M2;
   puts("install_test: ok");
   return 0;

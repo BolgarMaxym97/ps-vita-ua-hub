@@ -536,6 +536,166 @@ static void steps_card(float x, float y, float w, const char *title, const char 
   }
 }
 
+/* ---- what ✕ does on a game page, for one game; shared by the page and the game picker ---- */
+
+#define MAX_SIB 8
+
+static int version_warn;                        /* the "other version" warning is open over the page */
+typedef enum { PICK_NONE, PICK_MAIN, PICK_REMOVE, PICK_LAUNCH } Pick;
+static Pick pick;                               /* the game picker is open over the page, for this */
+static int pick_sel;
+
+/* The game is here, and no build of the translation is for its APP_VER. */
+static int other_version(const Entry *e) { return e->game && !e->variant && e->want; }
+
+static const char *action_label(const Entry *e) {
+  switch (e->state) {
+  case GS_INSTALLED: return "Запустити";
+  case GS_UNFINISHED: return "Завершити";
+  case GS_REINSTALL: return "Відновити";
+  case GS_UPDATE: return "Оновити";
+  case GS_CAN_INSTALL: return "Встановити переклад";
+  case GS_NEEDS_GAME_UPDATE:
+  case GS_OTHER_BUILD:
+  case GS_OUTDATED: return "Встановити все одно";
+  default: return "Шукати знову";
+  }
+}
+
+/* The action writes the translation: it needs the internet. */
+static int action_installs(const Entry *e) {
+  return e->state != GS_INSTALLED && e->state != GS_OTHER_REGION && e->state != GS_NOT_ON_CONSOLE &&
+         !(e->state == GS_UNFINISHED && app.st.pending.op != OP_NONE);
+}
+
+static int action_ok(const Entry *e) { return !(app.offline && action_installs(e)); }
+
+static void start_install(int i) {
+  app_start_install(i);
+  cancel_asked = 0;
+  go(SCR_PROGRESS);
+}
+
+static void main_action(int i) {
+  const Entry *e = app_entry(i);
+  if (!e || !action_ok(e)) return;
+  app.cur = i;
+  if (e->state == GS_INSTALLED) app_log("launch %s: 0x%08X", e->game->tid, launch_game(e->game->tid));
+  else if (e->state == GS_UNFINISHED && app.st.pending.op != OP_NONE) {
+    app_start_resume();
+    go(SCR_PROGRESS);
+  } else if (e->state == GS_OTHER_REGION || e->state == GS_NOT_ON_CONSOLE) { /* look again */
+    app_start_load();
+    go(SCR_SPLASH);
+  } else if (!app.chk.repatch_in_config) go(SCR_CHECK);
+  else if (other_version(e)) version_warn = 1;
+  else start_install(i);
+}
+
+/* The games of this translation an action applies to. */
+static int pick_candidates(const Entry *e, Pick k, const Entry **out) {
+  const Entry *sib[MAX_SIB];
+  int n = view_siblings(app.entries, app.nentries, e->item, sib, MAX_SIB), m = 0;
+  for (int i = 0; i < n; i++)
+    if (k != PICK_REMOVE || sib[i]->inst) out[m++] = sib[i];
+  return m;
+}
+
+static int entry_index(const Entry *e) { return (int)(e - app.entries); }
+
+static void do_pick(Pick k, const Entry *e) {
+  int i = entry_index(e);
+  if (k == PICK_MAIN) main_action(i);
+  else if (k == PICK_REMOVE) app.cur = i, go(SCR_REMOVE);
+  else app_log("launch %s: 0x%08X", e->game->tid, launch_game(e->game->tid));
+}
+
+/* With one game, act on it; with more, ask which. */
+static void pick_or_do(const Entry *e, Pick k) {
+  const Entry *c[MAX_SIB];
+  int n = pick_candidates(e, k, c);
+  if (n == 1) do_pick(k, c[0]);
+  else if (n > 1) pick = k, pick_sel = 0;
+}
+
+#define TAP_PICK 1100
+
+static void pick_dialog(void) {
+  const Entry *e = cur_entry(), *c[MAX_SIB];
+  int n = e ? pick_candidates(e, pick, c) : 0;
+  if (n == 0) {
+    pick = PICK_NONE;
+    return;
+  }
+  if (pick_sel >= n) pick_sel = n - 1;
+  const char *title = pick == PICK_REMOVE ? "З якої гри видалити переклад?" : pick == PICK_LAUNCH ? "Яку гру запустити?" : "Яку гру перекласти?";
+  const float w = 560, row = 52, h = 22 + 34 + 12 + n * (row + 6) + 14 + 48 + 24, x = (SCR_W - w) / 2, y = (FOOTER_Y - h) / 2;
+  input_clear_boxes();
+  gfx_rect_a(0, 0, SCR_W, SCR_H, 0x08090C, 199);
+  gfx_rrect(x - 1, y - 1, w + 2, h + 2, 21, C_LINE);
+  gfx_rrect(x, y, w, h, 20, C_PANEL);
+  gfx_text(x + 28, y + 22, W_XBOLD, 24, C_TEXT, title);
+  for (int i = 0; i < n; i++) {
+    float ry = y + 22 + 34 + 12 + i * (row + 6);
+    char line[64];
+    const char *region = region_name(tid_region(c[i]->game->tid));
+    snprintf(line, sizeof line, "%s%s%s · гра %s", c[i]->game->tid, *region ? " · " : "", region, c[i]->game->app_ver);
+    gfx_rrect(x + 28, ry, w - 56, row, 12, i == pick_sel ? C_ACCENT : C_RAISED);
+    gfx_text_fit(x + 44, ry + 15, 250, W_BOLD, 15, i == pick_sel ? C_WHITE : C_TEXT, line);
+    gfx_text_r(x + w - 44, ry + 17, W_SEMI, 13, i == pick_sel ? C_ACCENT_PALE : state_ink(c[i]->state), state_label(c[i]->state));
+    input_box((int)(x + 28), (int)ry, (int)(w - 56), (int)row, 0, TAP_PICK + i);
+  }
+  const Entry *sel = c[pick_sel];
+  int ok = pick != PICK_MAIN || action_ok(sel);
+  const char *label = pick == PICK_REMOVE ? "Видалити" : pick == PICK_LAUNCH ? "Запустити гру" : action_label(sel);
+  float bx = x + 28, by = y + h - 24 - 48;
+  if (ok) bx += w_button(bx, by, BTN_PRIMARY, G_CROSS, label, BTN_CROSS, 0) + 10;
+  w_button(bx, by, ok ? BTN_SECONDARY : BTN_PRIMARY, G_CIRCLE, "Скасувати", BTN_CIRCLE, 0);
+  if (!ok) gfx_text_fit(bx + w_button_w(G_CIRCLE, "Скасувати") + 14, by + 15, x + w - 28 - bx - w_button_w(G_CIRCLE, "Скасувати") - 14, W_SEMI, 13, C_WARN, "Без інтернету встановлювати не можна.");
+  Hint hints[] = {HINT(BTN_CROSS, G_CROSS, label), HINT(BTN_CIRCLE, G_CIRCLE, "Скасувати")};
+  w_footer(ok ? hints : hints + 1, ok ? 2 : 1, NULL);
+
+  if (input_repeat(BTN_DOWN) && pick_sel + 1 < n) pick_sel++;
+  if (input_repeat(BTN_UP) && pick_sel > 0) pick_sel--;
+  int tap = input_tapped_id(), go_on = ok && input_pressed(BTN_CROSS);
+  if (tap >= TAP_PICK && tap < TAP_PICK + n) {
+    if (tap - TAP_PICK == pick_sel) go_on = ok; /* a second tap on the chosen game acts */
+    pick_sel = tap - TAP_PICK;
+  }
+  if (input_pressed(BTN_CIRCLE)) pick = PICK_NONE;
+  else if (go_on) {
+    Pick k = pick;
+    pick = PICK_NONE;
+    do_pick(k, sel);
+  }
+}
+
+static void version_dialog(void) {
+  const Entry *e = cur_entry();
+  if (!e || !other_version(e)) {
+    version_warn = 0;
+    return;
+  }
+  char text[512];
+  snprintf(text, sizeof text,
+           "Переклад зроблено для версії гри %s, а на консолі %s. Спершу перевірю файли гри: якщо вони не підходять, нічого не зміню. "
+           "Якщо підходять, переклад встановиться, але в грі можливі помилки. Його можна будь-коли видалити.",
+           e->want->app_ver, e->game->app_ver);
+  input_clear_boxes();
+  gfx_rect_a(0, 0, SCR_W, SCR_H, 0x08090C, 199);
+  float by = w_dialog_begin(G_BANG, C_WARN, "Інша версія гри", text, 0) + 20;
+  float bx = w_dialog_x() + 28;
+  bx += w_button(bx, by, BTN_PRIMARY, G_CROSS, "Перевірити й встановити", BTN_CROSS, 0) + 10;
+  w_button(bx, by, BTN_SECONDARY, G_CIRCLE, "Скасувати", BTN_CIRCLE, 0);
+  Hint h[] = {HINT(BTN_CROSS, G_CROSS, "Перевірити й встановити"), HINT(BTN_CIRCLE, G_CIRCLE, "Скасувати")};
+  w_footer(h, 2, NULL);
+  if (input_pressed(BTN_CIRCLE)) version_warn = 0;
+  else if (input_pressed(BTN_CROSS)) {
+    version_warn = 0;
+    start_install(app.cur);
+  }
+}
+
 static void scr_game(void) {
   const Entry *e = cur_entry();
   if (!e) {
@@ -547,8 +707,11 @@ static void scr_game(void) {
   float lx = 26, lw = SCR_W - 26 - 330 - 22 - 26, rx = SCR_W - 26 - 330, rw = 330, y = 192;
   /* the description scrolls by whole lines; back to its top for another game */
   static int desc_top, desc_of = -1, desc_drag;
-  if (desc_of != app.cur) desc_top = desc_drag = 0, desc_of = app.cur;
+  if (desc_of != app.cur) desc_top = desc_drag = 0, desc_of = app.cur; /* a dialog stays: picking another game opens its page */
   int desc_max = 0;
+  const Entry *sib[MAX_SIB];
+  int nsib = view_siblings(app.entries, app.nentries, it, sib, MAX_SIB), ninst = 0;
+  for (int i = 0; i < nsib; i++) ninst += sib[i]->inst != NULL;
 
   /* left: status chip, meta, what is translated */
   char chip[80], v1[16], v2[16];
@@ -558,7 +721,10 @@ static void scr_game(void) {
   } else row_label(e, chip, sizeof chip);
   w_chip(lx, y, chip, state_ink(e->state), 13, W_BOLD, 10, 4);
   char meta[160];
-  game_meta(e, meta, sizeof meta);
+  if (nsib > 1) { /* which one ✕ acts on is asked then */
+    int n = snprintf(meta, sizeof meta, "На консолі %d %s:", nsib, nsib < 5 ? "гри" : "ігор");
+    for (int i = 0; i < nsib && n < (int)sizeof meta; i++) n += snprintf(meta + n, sizeof meta - n, "%s %s", i ? "," : "", sib[i]->game->tid);
+  } else game_meta(e, meta, sizeof meta);
   gfx_text_fit(lx, y + 36, lw, W_REG, 14, C_MUTED, meta);
   float cy = y + 66;
 
@@ -573,9 +739,10 @@ static void scr_game(void) {
     char text[512];
     if (e->state == GS_OUTDATED)
       snprintf(text, sizeof text, "Переклад встановлено для версії гри %s, а зараз на консолі %s. Для неї перекладу ще немає.\n"
-               "Видаліть переклад, щоб його файли не заважали грі. Збереження залишаться.", e->inst->app_ver, e->game->app_ver);
+               "Можна спробувати встановити його ще раз або видалити, щоб файли не заважали грі. Збереження залишаться.", e->inst->app_ver, e->game->app_ver);
     else
-      snprintf(text, sizeof text, "Переклад зроблено для версії гри %s, а на консолі новіша: %s. Для неї перекладу ще немає.", e->want ? e->want->app_ver : "?", e->game->app_ver);
+      snprintf(text, sizeof text, "Переклад зроблено для версії гри %s, а на консолі новіша: %s. Для неї перекладу ще немає.\n"
+               "Можна спробувати встановити: спершу перевірю, чи підходять файли гри.", e->want ? e->want->app_ver : "?", e->game->app_ver);
     w_card(lx, cy, lw, FOOTER_Y - 16 - cy);
     gfx_text(lx + 16, cy + 14, W_BOLD, 13, C_MUTED, e->state == GS_OUTDATED ? "Що сталося" : "Чому не можна встановити");
     float ty = cy + 42 + gfx_text_wrap(lx + 16, cy + 42, lw - 32, 5, 22, W_REG, 15, C_TEXT, text);
@@ -669,7 +836,7 @@ static void scr_game(void) {
                        app.chk.repatch_loaded ? NULL : "Встановіть його на екрані перевірки") + gap;
     w_status_row(rx + 16, sy, rw - 32, space_ok ? MARK_OK : MARK_ERR, space_ok ? "Місця досить" : "Не вистачає місця", b);
     action = e->state == GS_CAN_INSTALL ? "Встановити переклад" : e->state == GS_UNFINISHED ? "Завершити" : "Відновити";
-    can_act = !app.offline && e->variant;
+    can_act = action_ok(e);
   } else if (e->state == GS_INSTALLED || e->state == GS_UPDATE) {
     w_card(rx, ry, rw, 112);
     gfx_text(rx + 16, ry + 14, W_BOLD, 13, C_MUTED, e->state == GS_UPDATE ? "Оновлення" : "Стан");
@@ -680,7 +847,7 @@ static void scr_game(void) {
       w_status_row(rx + 16, ry + 44, rw - 32, MARK_OK, a, NULL);
       w_status_row(rx + 16, ry + 78, rw - 32, MARK_OK, "Збереження не зачіпаються", NULL);
       action = "Оновити";
-      can_act = !app.offline;
+      can_act = action_ok(e);
     } else {
       w_status_row(rx + 16, ry + 44, rw - 32, MARK_OK, "Переклад на місці", NULL);
       snprintf(a, sizeof a, "Гра %s", e->game->app_ver);
@@ -694,7 +861,8 @@ static void scr_game(void) {
     snprintf(a, sizeof a, "Потрібна гра %s", e->want ? e->want->app_ver : "?");
     snprintf(b, sizeof b, "На консолі %s", e->game->app_ver);
     w_status_row(rx + 16, ry + 92, rw - 32, MARK_WARN, a, b);
-    if (game_older) action = "Перевірити знову";
+    action = action_label(e);
+    can_act = action_ok(e);
   } else if (e->state == GS_OTHER_REGION) {
     const char *region = region_name(tid_region(e->other->tid));
     snprintf(b, sizeof b, "%s%s%s · гра %s", e->other->tid, *region ? " · " : "", region, e->other->app_ver);
@@ -708,24 +876,41 @@ static void scr_game(void) {
     steps_card(rx, ry, rw, "Що зробити", steps, 4);
     action = "Шукати знову";
   }
+  if (nsib > 1) { /* the same action for every game keeps its name; ✕ asks which game */
+    int same = 1;
+    for (int i = 1; i < nsib; i++) same &= strcmp(action_label(sib[i]), action_label(sib[0])) == 0;
+    action = same ? action_label(sib[0]) : "Вибрати гру";
+    can_act = 1;
+  }
+  int any_inst = ninst > 0;
   float by = FOOTER_Y - 16 - 48;
   if (action) {
     float bx = rx;
     if (can_act) bx += w_button(rx, by, BTN_PRIMARY, action_glyph, action, BTN_CROSS, 0) + 10;
-    else gfx_text_wrap(rx, by, rw, 2, 20, W_SEMI, 13, C_WARN, app.offline ? "Без інтернету встановлювати не можна." : "Ця збірка не підходить до гри.");
+    else gfx_text_wrap(rx, by, rw, 2, 20, W_SEMI, 13, C_WARN, "Без інтернету встановлювати не можна.");
     if (can_act) h[nh++] = HINT(BTN_CROSS, G_CROSS, action);
     /* beside the action; above it when there is no room or the explanation takes the row */
-    if (e->inst) {
+    if (any_inst) {
       int beside = can_act && bx + w_button_w(G_SQUARE, "Видалити") <= rx + rw;
       w_button(beside ? bx : rx, beside ? by : by - 58, BTN_SECONDARY, G_SQUARE, "Видалити", BTN_SQUARE, 0);
     }
-  } else if (e->inst) w_button(rx, by, BTN_SECONDARY, G_SQUARE, "Видалити переклад", BTN_SQUARE, 0);
-  if (e->inst) h[nh++] = HINT(BTN_SQUARE, G_SQUARE, "Видалити");
+  } else if (any_inst) w_button(rx, by, BTN_SECONDARY, G_SQUARE, "Видалити переклад", BTN_SQUARE, 0);
+  if (any_inst) h[nh++] = HINT(BTN_SQUARE, G_SQUARE, "Видалити");
   if (e->state == GS_UPDATE) h[nh++] = HINT(BTN_TRIANGLE, G_TRIANGLE, "Запустити гру");
+  else if (game_older) h[nh++] = HINT(BTN_TRIANGLE, G_TRIANGLE, "Перевірити знову");
   if (it->nshots) h[nh++] = HINT_KEY(BTN_R, "R", "Скріншоти");
   if (desc_max) h[nh++] = HINT_KEY(BTN_DOWN, "↑↓", "Опис");
   h[nh++] = HINT(BTN_CIRCLE, G_CIRCLE, "Назад");
   w_footer(h, nh, NULL);
+
+  if (pick) { /* over the page: only the dialog reacts */
+    pick_dialog();
+    return;
+  }
+  if (version_warn) {
+    version_dialog();
+    return;
+  }
 
   /* D-pad or a finger scrolls the description */
   if (input_repeat(BTN_DOWN) && desc_top < desc_max) desc_top++;
@@ -737,24 +922,15 @@ static void scr_game(void) {
     if (desc_top > 0) desc_top--;
 
   if (input_pressed(BTN_CROSS) && can_act && action) {
-    if (e->state == GS_INSTALLED) app_log("launch %s: 0x%08X", e->game->tid, launch_game(e->game->tid));
-    else if (e->state == GS_UNFINISHED && app.st.pending.op != OP_NONE) {
-      app_start_resume();
-      go(SCR_PROGRESS);
-    } else if (e->state == GS_CAN_INSTALL || e->state == GS_UPDATE || e->state == GS_REINSTALL || e->state == GS_UNFINISHED) {
-      if (!app.chk.repatch_in_config) go(SCR_CHECK);
-      else {
-        app_start_install(app.cur);
-        cancel_asked = 0;
-        go(SCR_PROGRESS);
-      }
-    } else { /* look again */
-      app_start_load();
-      go(SCR_SPLASH);
-    }
+    if (nsib > 1) pick = PICK_MAIN, pick_sel = 0;
+    else main_action(app.cur);
   }
-  if (input_pressed(BTN_TRIANGLE) && e->state == GS_UPDATE) app_log("launch %s: 0x%08X", e->game->tid, launch_game(e->game->tid));
-  if (input_pressed(BTN_SQUARE) && e->inst) go(SCR_REMOVE);
+  if (input_pressed(BTN_TRIANGLE) && e->state == GS_UPDATE) pick_or_do(e, PICK_LAUNCH);
+  else if (input_pressed(BTN_TRIANGLE) && game_older) {
+    app_start_load();
+    go(SCR_SPLASH);
+  }
+  if (input_pressed(BTN_SQUARE) && any_inst) pick_or_do(e, PICK_REMOVE);
   if (input_pressed(BTN_R) && it->nshots) app.shot = 0, go(SCR_GALLERY);
   if (input_pressed(BTN_CIRCLE)) go(SCR_CATALOG);
 }
@@ -807,7 +983,7 @@ static void scr_progress(void) {
   const CatVariant *v = j->variant;
   float cy = y + 66;
   w_card(lx, cy, lw, 106);
-  const char *what = j->stage == STAGE_DOWNLOAD ? "Завантаження…" : j->stage == STAGE_APPLY ? "Застосування перекладу…" : j->stage == STAGE_FINISH ? "Перевірка файлів…" : "Підготовка…";
+  const char *what = j->stage == STAGE_DOWNLOAD ? "Завантаження…" : j->stage == STAGE_APPLY ? "Застосування перекладу…" : j->stage == STAGE_FINISH ? "Перевірка файлів…" : !v && j->kind == JOB_INSTALL ? "Перевірка файлів гри…" : "Підготовка…";
   if (j->kind == JOB_REMOVE) what = "Повертаю гру як була…";
   gfx_text(lx + 18, cy + 18, W_BOLD, 16, C_TEXT, what);
   char pct[8];
@@ -820,7 +996,7 @@ static void scr_progress(void) {
     const char *base = strrchr(path, '/');
     snprintf(left, sizeof left, "Файл %d з %d · %s", j->file + 1, j->nfiles, base ? base + 1 : path);
   }
-  if (j->stage == STAGE_DOWNLOAD && j->total) {
+  if ((j->stage == STAGE_DOWNLOAD || (j->stage == STAGE_PREPARE && !v)) && j->total) {
     char a[24], b[24];
     sz((int64_t)j->done, a), sz((int64_t)j->total, b);
     snprintf(eta, sizeof eta, "%s з %s", a, b);
@@ -921,11 +1097,17 @@ static void scr_remove(void) {
     return;
   }
   w_dialog_backdrop(e->item);
-  char text[300], freed[24];
+  char text[400], freed[24];
   int64_t bytes = 0;
   for (int i = 0; i < e->inst->nfiles; i++) bytes += e->inst->files[i].size;
   sz(bytes, freed);
-  snprintf(text, sizeof text, "%s знову буде в оригіналі. Гра й збереження залишаться, звільниться %s. Встановити знову можна будь-коли.", e->item->title, freed);
+  const Entry *sib[2];
+  char game[96];
+  const char *region = region_name(tid_region(e->game ? e->game->tid : e->inst->tid));
+  if (view_siblings(app.entries, app.nentries, e->item, sib, 2) > 1) /* which of its games */
+    snprintf(game, sizeof game, "%s (%s%s%s)", e->item->title, e->inst->tid, *region ? ", " : "", region);
+  else snprintf(game, sizeof game, "%s", e->item->title);
+  snprintf(text, sizeof text, "%s знову буде в оригіналі. Гра й збереження залишаться, звільниться %s. Встановити знову можна будь-коли.", game, freed);
   float by = w_dialog_begin(G_BANG, C_ERR, "Видалити переклад?", text, 0) + 20;
   float bx = w_dialog_x() + 28;
   float fill = input_held(BTN_CROSS) ? input_held_ms(BTN_CROSS) / 2000.0f : 0;
@@ -965,6 +1147,12 @@ static void scr_error(void) {
       snprintf(extra1, sizeof extra1, "Потрібно\t%s", a);
       snprintf(extra2, sizeof extra2, "Вільно на ux0:\t%s", b);
       break;
+    case ERRK_VERSION:
+      title = "Переклад не підходить до цієї версії гри";
+      snprintf(text, sizeof text, "Файли гри відрізняються від тих, з яких зроблено переклад, тому його не встановлено. Гру не змінено. "
+               "Оновіть гру до версії, вказаної в хабі, або напишіть нам у " HUB_TELEGRAM ", яка у вас версія.");
+      snprintf(extra1, sizeof extra1, "Гра\t%s %s", j->game ? j->game->tid : "", j->game ? j->game->app_ver : "");
+      break;
     case ERRK_FILES:
       title = "Файли гри не збіглися";
       snprintf(text, sizeof text, "Схоже, гру змінив інший мод, або це інша версія. Переклад не встановлено, гру не змінено. Якщо стоїть інший мод для цієї гри, вимкніть його й спробуйте знову.");
@@ -1002,7 +1190,7 @@ static void scr_error(void) {
   }
   float by = y + extra_h + 20;
   int net = is_job && k == ERRK_NET;
-  int retry = is_job && j->kind != JOB_LOAD;
+  int retry = is_job && j->kind != JOB_LOAD && k != ERRK_VERSION; /* the game's files will not change by trying again */
   float bx = x;
   if (retry) bx += w_button(bx, by, BTN_PRIMARY, G_CROSS, net ? "Продовжити" : "Спробувати знову", BTN_CROSS, 0) + 10;
   w_button(bx, by, retry ? BTN_SECONDARY : BTN_PRIMARY, G_CIRCLE, net && !j->update ? "Скасувати встановлення" : "Назад", BTN_CIRCLE, 0);
@@ -1168,10 +1356,15 @@ static void after_load(void) {
   }
 }
 
+/* The game the job was for; without it here, any entry of the translation. */
 static int find_entry(const CatItem *it, const char *tid) {
-  for (int i = 0; i < app.nentries; i++)
-    if ((it && app.entries[i].item == it) || (!it && app.entries[i].game && strcmp(app.entries[i].game->tid, tid) == 0)) return i;
-  return -1;
+  int by_item = -1;
+  for (int i = 0; i < app.nentries; i++) {
+    const Entry *x = &app.entries[i];
+    if (x->game && strcmp(x->game->tid, tid) == 0 && (!it || x->item == it)) return i;
+    if (it && x->item == it && by_item < 0) by_item = i;
+  }
+  return by_item;
 }
 
 static void on_job_finished(void) {

@@ -162,6 +162,7 @@ static void test_words(void) {
   fmt_duration(100, b, sizeof b), assert(strcmp(b, "≈ 2 хв") == 0);
   assert(strcmp(region_name("EU"), "Європа") == 0 && strcmp(region_name("XX"), "XX") == 0);
   assert(error_kind(INST_NET) == ERRK_NET && error_kind(INST_GAME_DIFFERS) == ERRK_FILES && error_kind(INST_WRITE) == ERRK_OTHER);
+  assert(error_kind(INST_NO_FIT) == ERRK_VERSION);
 }
 
 static void test_wrap(void) {
@@ -179,8 +180,68 @@ static void test_wrap(void) {
   ellipsize("Rayman", 8, measure, NULL, out, sizeof out), assert(strcmp(out, "Rayman") == 0);
 }
 
+/* one translation, two of its games on the console: an entry for each, one row in the list */
+static void test_two_games(void) {
+  CatVariant v[] = {{"PCSB00360", "01.01", "EU", 1, NULL, 0}, {"PCSE00133", "01.00", "US", 1, NULL, 0}};
+  CatItem it = {.slug = "r", .title = "Rayman Legends", .version = "1.0.0", .variants = v, .nvariants = 2};
+  Catalog c = {.v = 1, .items = &it, .nitems = 1};
+  Game games[] = {{.tid = "PCSE00133", .app_ver = "01.00"}, {.tid = "PCSB00360", .app_ver = "01.01"}};
+  State s = {0};
+  Entry *e;
+  assert(view_build(&c, games, 2, &s, NULL, NULL, &e) == 2);
+  /* the same state: by title id */
+  assert(e[0].game == &games[1] && e[0].variant == &v[0] && e[0].state == GS_CAN_INSTALL);
+  assert(e[1].game == &games[0] && e[1].variant == &v[1] && e[1].state == GS_CAN_INSTALL);
+  int rows[2];
+  ListView lv = {TAB_ALL, SORT_TITLE, 0, ""};
+  assert(view_list(e, 2, &lv, rows) == 1 && rows[0] == 0);
+  assert(view_count(e, 2, TAB_ALL) == 1 && view_count(e, 2, TAB_INSTALLED) == 0);
+  const Entry *sib[4];
+  assert(view_siblings(e, 2, &it, sib, 4) == 2 && sib[0] == &e[0] && sib[1] == &e[1]);
+  assert(view_siblings(e, 2, &it, sib, 1) == 1);
+  free(e);
+
+  /* the US game has the translation: the row shows it, the tabs find it */
+  StInstall in = {.slug = "r", .version = "1.0.0", .tid = "PCSE00133", .app_ver = "01.00"};
+  s.installed = &in, s.ninstalled = 1;
+  InstallStatus ok = STATUS_OK;
+  assert(view_build(&c, games, 2, &s, status_ok, &ok, &e) == 2);
+  assert(e[0].state == GS_INSTALLED && e[0].game == &games[0] && e[0].inst == &in);
+  assert(e[1].state == GS_CAN_INSTALL && !e[1].inst);
+  assert(view_list(e, 2, &lv, rows) == 1 && rows[0] == 0);
+  lv.tab = TAB_INSTALLED;
+  assert(view_list(e, 2, &lv, rows) == 1 && rows[0] == 0);
+  assert(view_count(e, 2, TAB_INSTALLED) == 1);
+  free(e);
+}
+
+/* installed on a game version no build is for (the user chose to) */
+static void test_other_version_installed(void) {
+  CatVariant v[] = {{"PCSB00360", "01.01", "EU", 1, NULL, 0}};
+  CatItem it = {.slug = "r", .title = "Rayman Legends", .version = "1.1.0", .variants = v, .nvariants = 1};
+  Catalog c = {.v = 1, .items = &it, .nitems = 1};
+  Game g = {.tid = "PCSB00360", .app_ver = "01.02"};
+  StInstall in = {.slug = "r", .version = "1.0.0", .tid = "PCSB00360", .app_ver = "01.02"};
+  State s = {.installed = &in, .ninstalled = 1};
+  Entry *e;
+  InstallStatus st = STATUS_OK;
+  assert(view_build(&c, &g, 1, &s, status_ok, &st, &e) == 1 && e->state == GS_UPDATE && !e->variant && e->want == &v[0]);
+  free(e);
+  in.version = "1.1.0";
+  assert(view_build(&c, &g, 1, &s, status_ok, &st, &e) == 1 && e->state == GS_INSTALLED);
+  free(e);
+  st = STATUS_FILES_GONE; /* our files were deleted: the game is as it was, install again */
+  assert(view_build(&c, &g, 1, &s, status_ok, &st, &e) == 1 && e->state == GS_REINSTALL);
+  free(e);
+  st = STATUS_GAME_CHANGED;
+  assert(view_build(&c, &g, 1, &s, status_ok, &st, &e) == 1 && e->state == GS_OUTDATED);
+  free(e);
+}
+
 int main(void) {
   test_states();
+  test_two_games();
+  test_other_version_installed();
   test_list();
   test_needed_games();
   test_wrong_game();

@@ -39,11 +39,14 @@ typedef enum { TAB_ALL, TAB_INSTALLED, TAB_UPDATES, TAB_COUNT } Tab;
 /* status(inst, game, ctx): install_status for an installed record (the caller binds the env). */
 typedef InstallStatus (*StatusFn)(const StInstall *in, const Game *g, void *ctx);
 
-/* One entry per catalog item, sorted: actionable first (state order above), then by title.
+/* One entry per catalog item and game on the console it is for (one, without a game, if there is
+ * none), sorted: actionable first (state order above), then by title, then by title id.
  * *out is malloc'd. Returns the count. */
 int view_build(const Catalog *c, const Game *games, int ngames, const State *s, StatusFn status, void *ctx, Entry **out);
 int view_in_tab(const Entry *e, Tab t);
-int view_count(const Entry *e, int n, Tab t);
+int view_count(const Entry *e, int n, Tab t); /* rows of the tab: a translation counts once */
+/* The entries of one translation, one per game, in entry order. Returns how many, at most max. */
+int view_siblings(const Entry *e, int n, const CatItem *it, const Entry **out, int max);
 
 /* What the list shows: the tab, the filter and the search together. */
 typedef struct {
@@ -56,7 +59,8 @@ typedef struct {
 /* Every word of the query is in the title or in a title id. Letter case does not matter, and since the
  * Vita's keyboard has no Ukrainian layout, і/ї match и, є matches е, ґ matches г. */
 int view_match(const CatItem *it, const char *query);
-/* The entries to show, in order: rows[] (room for n) gets their indexes. Returns how many. */
+/* The entries to show, in order: rows[] (room for n) gets their indexes. Returns how many.
+ * A translation with several games is one row: its first entry that passes. */
 int view_list(const Entry *e, int n, const ListView *v, int *rows);
 
 /* The games a translation is made for: one per title id, with every game version it fits. */
@@ -76,7 +80,7 @@ const char *region_name(const char *region);     /* "EU" -> "Європа" */
 const char *tid_region(const char *tid);         /* "PCSB00360" -> "EU", "" if unknown */
 int64_t variant_download(const CatVariant *v);   /* sum of the files' download sizes */
 
-typedef enum { ERRK_NET, ERRK_SPACE, ERRK_FILES, ERRK_OTHER } ErrKind;
+typedef enum { ERRK_NET, ERRK_SPACE, ERRK_FILES, ERRK_VERSION, ERRK_OTHER } ErrKind;
 ErrKind error_kind(InstallCode c);
 
 /* Wrap UTF-8 text into lines no wider than max_w by measure(): breaks at spaces, honours '\n',

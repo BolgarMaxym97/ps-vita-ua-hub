@@ -66,6 +66,7 @@ typedef struct {
   int sel, scroll;   /* selected row, first visible row */
   int cur;           /* the entry the game page shows, -1 none */
   char keep_slug[64]; /* across a reload: the entries are rebuilt, so the open or selected game is kept by slug */
+  char keep_tid[10];  /* and by title id, when the translation has several games */
   int keep_open;      /* keep_slug was an open game page, not a row of the list */
   int shot;          /* gallery position */
   int help_tab;
@@ -96,4 +97,4 @@ void app_rebuild(void);         /* entries from catalog + games + state */
 const Entry *app_entry(int i);  /* by index in app.entries, NULL if out of range */
 int app_row_entry(int row);     /* app.entries index of a list row, -1 if none */
 void app_relist(void);          /* recompute rows after the tab, filter, search or order changed; selects the top */
-void app_select(int entry);     /* put the list's selection on this entry, if the list shows it */
+void app_select(int entry);     /* put the list's selection on this entry's translation, if the list shows it */

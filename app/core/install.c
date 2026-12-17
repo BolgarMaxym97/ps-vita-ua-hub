@@ -209,6 +209,83 @@ static InstallCode apply(const InstallEnv *env, const char *tid, const CatFile *
   return code;
 }
 
+/* ---- probe: does a build fit the game as it is ---- */
+
+#define ASIDE_SUFFIX ".uahub-aside"
+
+/* sha256 of the original as the game sees it, with progress and cancel. 0, -1 unreadable, -2 cancelled. */
+static int source_sha(const InstallEnv *env, const char *path, int file, int nfiles, int64_t size, char hex[65]) {
+  FILE *f = fopen(path, "rb");
+  if (!f) return -1;
+  static unsigned char buf[1 << 16];
+  SHA256_CTX c;
+  SHA256_Init(&c);
+  uint64_t done = 0, last = 0;
+  size_t n;
+  int rc = 0;
+  while ((n = fread(buf, 1, sizeof buf, f)) > 0) {
+    if (cancelled(env)) {
+      rc = -2;
+      break;
+    }
+    SHA256_Update(&c, buf, n);
+    done += n;
+    if (done - last >= (4u << 20)) last = done, progress(env, STAGE_PREPARE, file, nfiles, done, (uint64_t)size);
+  }
+  if (ferror(f)) rc = -1;
+  fclose(f);
+  unsigned char md[32];
+  SHA256_Final(md, &c);
+  for (int i = 0; i < 32; i++) sprintf(hex + 2 * i, "%02x", md[i]);
+  return rc;
+}
+
+/* Every original the build reads is the one it was made from. 1 fits, 0 not, -1 cancelled. */
+static int fits(const InstallEnv *env, const CatVariant *v, const char *root) {
+  size_t rl = strlen(root);
+  for (int i = 0; i < v->nfiles; i++) {
+    const CatFile *f = &v->files[i];
+    if (f->kind != FILE_DELTA) continue;
+    char src[512], dst[512], aside[560], hex[65];
+    snprintf(src, sizeof src, "%s%s%s", root, rl && root[rl - 1] == ':' ? "" : "/", f->path);
+    if (fsx_size(src) != f->src_size) return 0; /* cheap first: most other versions differ in size */
+    /* rePatch may hand over what is in ux0:rePatch instead of the original: out of the way meanwhile */
+    target(env, v->tid, f->path, dst, sizeof dst);
+    snprintf(aside, sizeof aside, "%s" ASIDE_SUFFIX, dst);
+    if (fsx_exists(aside) && !fsx_exists(dst)) fsx_replace(aside, dst); /* left by a power cut */
+    int moved = fsx_exists(dst) && !fsx_exists(aside) && fsx_replace(dst, aside) == 0;
+    int rc = source_sha(env, src, i, v->nfiles, f->src_size, hex);
+    if (moved) fsx_replace(aside, dst);
+    if (rc == -2) return -1;
+    if (rc != 0 || strcmp(hex, f->src_sha) != 0) return 0;
+  }
+  return 1;
+}
+
+InstallCode install_probe(const InstallEnv *env, const CatItem *item, const char *tid, const CatVariant **out, InstallResult *r) {
+  memset(r, 0, sizeof *r);
+  *out = NULL;
+  progress(env, STAGE_PREPARE, 0, 0, 0, 0);
+  /* the game with its update, as it runs: a file the update replaced is not the game's own any more */
+  const char *root = env->source_root(env->ctx, SOURCE_PATCH, tid);
+  if (!root) return fail(r, INST_NO_SOURCE, STAGE_PREPARE, "%s", tid);
+  int tried[64] = {0};
+  for (;;) { /* newest first: APP_VER is "NN.NN", string order is version order */
+    int best = -1;
+    for (int i = 0; i < item->nvariants && i < 64; i++)
+      if (!tried[i] && strcmp(item->variants[i].tid, tid) == 0 && (best < 0 || strcmp(item->variants[i].app_ver, item->variants[best].app_ver) > 0))
+        best = i;
+    if (best < 0) return fail(r, INST_NO_FIT, STAGE_PREPARE, "%s %s", tid, item->version);
+    tried[best] = 1;
+    int ok = fits(env, &item->variants[best], root);
+    if (ok < 0) return fail(r, INST_CANCELLED, STAGE_PREPARE, "%s", tid);
+    if (ok) {
+      *out = &item->variants[best];
+      return INST_OK;
+    }
+  }
+}
+
 /* ---- install ---- */
 
 static int64_t remaining_space(const StPending *p, const CatVariant *v) {
@@ -273,7 +350,7 @@ InstallCode install_run(const InstallEnv *env, State *s, const CatItem *item, co
   StPending *p = &s->pending;
   /* a different pending operation is replaced: its files are ours in the record, nothing is lost */
   if (p->op != OP_INSTALL || strcmp(p->tid, v->tid) != 0 || !p->version || strcmp(p->version, item->version) != 0 ||
-      strcmp(p->slug, item->slug) != 0) {
+      strcmp(p->slug, item->slug) != 0 || strcmp(p->app_ver, v->app_ver) != 0) {
     st_pending_clear(p);
     p->op = OP_INSTALL;
     p->slug = strdup(item->slug);
@@ -338,7 +415,8 @@ InstallCode install_run(const InstallEnv *env, State *s, const CatItem *item, co
   free(rec->slug), free(rec->version);
   rec->slug = strdup(item->slug);
   rec->version = strdup(item->version);
-  snprintf(rec->app_ver, sizeof rec->app_ver, "%s", v->app_ver);
+  /* the game's version, which may be other than the build's when the user chose to install anyway */
+  snprintf(rec->app_ver, sizeof rec->app_ver, "%s", env->game_ver ? env->game_ver : v->app_ver);
   st_pending_clear(p);
   char dl_dir[512];
   snprintf(dl_dir, sizeof dl_dir, "%s/dl/%s", env->data, v->tid);

@@ -77,8 +77,9 @@ void app_relist(void) {
 }
 
 void app_select(int entry) {
-  for (int r = 0; r < app.nrows; r++)
-    if (app.rows[r] == entry) app.sel = r;
+  const Entry *e = app_entry(entry);
+  for (int r = 0; e && r < app.nrows; r++)
+    if (app.entries[app.rows[r]].item == e->item) app.sel = r; /* its row may be another game of it */
 }
 
 /* ---------------- jobs ---------------- */
@@ -148,7 +149,14 @@ static void run_install(void) {
   VitaEnv v = {.on_progress = on_progress, .on_cancel = on_cancel};
   vita_env(&env, &v, j->game);
   app_log("%s: %s %s for %s %s", j->item->title, j->update ? "update to" : "install", j->item->version, j->game->tid, j->game->app_ver);
-  j->code = install_run(&env, &app.st, j->item, j->variant, &j->res);
+  j->code = INST_OK;
+  if (!j->variant) { /* no build for this APP_VER: the user chose to try one made for another */
+    const CatVariant *v = NULL;
+    j->code = install_probe(&env, j->item, j->game->tid, &v, &j->res);
+    app_log("probe: %s %s", install_code_name(j->code), v ? v->app_ver : j->res.detail);
+    j->variant = v;
+  }
+  if (j->code == INST_OK) j->code = install_run(&env, &app.st, j->item, j->variant, &j->res);
   vita_env_release(&v);
 }
 
@@ -224,13 +232,14 @@ void app_start_load(void) {
   app.keep_open = app_entry(app.cur) != NULL;
   const Entry *e = app_entry(app.keep_open ? app.cur : app_row_entry(app.sel));
   snprintf(app.keep_slug, sizeof app.keep_slug, "%s", e ? e->item->slug : "");
+  snprintf(app.keep_tid, sizeof app.keep_tid, "%s", e && e->game ? e->game->tid : "");
   memset(&app.job, 0, sizeof app.job);
   start(JOB_LOAD);
 }
 
 void app_start_install(int i) {
   const Entry *e = app_entry(i);
-  if (!e || !e->variant || !e->game) return;
+  if (!e || !e->game || !(e->variant || e->want)) return; /* no exact build: install_probe picks one */
   app.job.item = e->item, app.job.variant = e->variant, app.job.game = e->game;
   snprintf(app.job.tid, sizeof app.job.tid, "%s", e->game->tid);
   app.job.update = e->inst && e->inst->version;
@@ -279,10 +288,13 @@ void app_job_done(void) {
   app_rebuild();
   if (j->kind == JOB_LOAD) {
     app.cur = -1;
-    for (int i = 0; i < app.nentries; i++)
-      if (strcmp(app.entries[i].item->slug, app.keep_slug) == 0) {
-        app_select(i);
-        if (app.keep_open) app.cur = i;
-      }
+    for (int i = 0; i < app.nentries; i++) {
+      const Entry *x = &app.entries[i];
+      if (strcmp(x->item->slug, app.keep_slug) != 0) continue;
+      int same_game = !x->game || strcmp(x->game->tid, app.keep_tid) == 0;
+      if (app.cur < 0 || same_game) app.cur = i; /* the same game of it if it is still here */
+    }
+    if (app.cur >= 0) app_select(app.cur);
+    if (!app.keep_open) app.cur = -1;
   }
 }

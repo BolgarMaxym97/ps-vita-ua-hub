@@ -87,8 +87,10 @@ static GameState state_of(const Entry *e, const State *s, StatusFn status, void 
   if (s->pending.op != OP_NONE && strcmp(s->pending.tid, e->game->tid) == 0) return GS_UNFINISHED;
   if (e->inst && !e->inst->version) return GS_UNFINISHED;
   if (e->inst) {
-    if (status && status(e->inst, e->game, ctx) != STATUS_OK) return e->variant ? GS_REINSTALL : GS_OUTDATED;
-    if (e->variant && version_cmp(e->item->version, e->inst->version) > 0) return GS_UPDATE;
+    /* gone files: the game is as it was when installed; a changed game wants a build that fits it */
+    InstallStatus st = status ? status(e->inst, e->game, ctx) : STATUS_OK;
+    if (st != STATUS_OK) return e->variant || st == STATUS_FILES_GONE ? GS_REINSTALL : GS_OUTDATED;
+    if (version_cmp(e->item->version, e->inst->version) > 0) return GS_UPDATE;
     return GS_INSTALLED;
   }
   if (e->variant) return GS_CAN_INSTALL;
@@ -100,39 +102,54 @@ static GameState state_of(const Entry *e, const State *s, StatusFn status, void 
 static int cmp_entry(const void *a, const void *b) {
   const Entry *x = a, *y = b;
   if (x->state != y->state) return (int)x->state - (int)y->state;
-  return strcmp(x->item->title, y->item->title);
+  int r = strcmp(x->item->title, y->item->title);
+  if (r || x->item == y->item) return r ? r : strcmp(x->game ? x->game->tid : "", y->game ? y->game->tid : "");
+  return x->item < y->item ? -1 : 1;
+}
+
+static int has_tid(const CatItem *it, const char *tid) {
+  for (int v = 0; v < it->nvariants; v++)
+    if (strcmp(it->variants[v].tid, tid) == 0) return 1;
+  return 0;
+}
+
+static void fill(Entry *x, const CatItem *it, const Game *g, const Game *games, int ngames, const State *s, StatusFn status, void *ctx) {
+  x->item = it;
+  x->game = g;
+  if (g) {
+    x->variant = catalog_variant(it, g->tid, g->app_ver);
+    x->want = x->variant ? x->variant : newest_for(it, g->tid);
+    for (int k = 0; k < s->ninstalled; k++)
+      if (strcmp(s->installed[k].tid, g->tid) == 0) x->inst = &s->installed[k];
+  } else if (it->nvariants) {
+    x->want = &it->variants[0];
+    x->other = same_title(it, games, ngames);
+  }
+  x->state = state_of(x, s, status, ctx);
 }
 
 int view_build(const Catalog *c, const Game *games, int ngames, const State *s, StatusFn status, void *ctx, Entry **out) {
   *out = NULL;
   if (!c || c->nitems == 0) return 0;
-  Entry *e = calloc((size_t)c->nitems, sizeof *e);
+  int n = 0;
+  for (int i = 0; i < c->nitems; i++) {
+    int k = 0;
+    for (int g = 0; g < ngames; g++) k += has_tid(&c->items[i], games[g].tid);
+    n += k ? k : 1;
+  }
+  Entry *e = calloc((size_t)n, sizeof *e);
   if (!e) return 0;
+  n = 0;
   for (int i = 0; i < c->nitems; i++) {
     const CatItem *it = &c->items[i];
-    Entry *x = &e[i];
-    x->item = it;
-    /* the first game on the console any build of this translation is for */
-    for (int v = 0; v < it->nvariants && !x->game; v++)
-      for (int g = 0; g < ngames; g++)
-        if (strcmp(games[g].tid, it->variants[v].tid) == 0) {
-          x->game = &games[g];
-          break;
-        }
-    if (x->game) {
-      x->variant = catalog_variant(it, x->game->tid, x->game->app_ver);
-      x->want = x->variant ? x->variant : newest_for(it, x->game->tid);
-      for (int k = 0; k < s->ninstalled; k++)
-        if (strcmp(s->installed[k].tid, x->game->tid) == 0) x->inst = &s->installed[k];
-    } else if (it->nvariants) {
-      x->want = &it->variants[0];
-      x->other = same_title(it, games, ngames);
-    }
-    x->state = state_of(x, s, status, ctx);
+    int found = 0;
+    for (int g = 0; g < ngames; g++)
+      if (has_tid(it, games[g].tid)) fill(&e[n++], it, &games[g], games, ngames, s, status, ctx), found = 1;
+    if (!found) fill(&e[n++], it, NULL, games, ngames, s, status, ctx);
   }
-  qsort(e, (size_t)c->nitems, sizeof *e, cmp_entry);
+  qsort(e, (size_t)n, sizeof *e, cmp_entry);
   *out = e;
-  return c->nitems;
+  return n;
 }
 
 int view_in_tab(const Entry *e, Tab t) {
@@ -143,9 +160,23 @@ int view_in_tab(const Entry *e, Tab t) {
   }
 }
 
+/* An earlier entry of the same translation is already in the tab: this one is not a row of its own. */
+static int shown_before(const Entry *e, int i, Tab t, int on_console) {
+  for (int j = 0; j < i; j++)
+    if (e[j].item == e[i].item && view_in_tab(&e[j], t) && (!on_console || e[j].game || e[j].other)) return 1;
+  return 0;
+}
+
 int view_count(const Entry *e, int n, Tab t) {
   int k = 0;
-  for (int i = 0; i < n; i++) k += view_in_tab(&e[i], t);
+  for (int i = 0; i < n; i++) k += view_in_tab(&e[i], t) && !shown_before(e, i, t, 0);
+  return k;
+}
+
+int view_siblings(const Entry *e, int n, const CatItem *it, const Entry **out, int max) {
+  int k = 0;
+  for (int i = 0; i < n && k < max; i++)
+    if (e[i].item == it) out[k++] = &e[i];
   return k;
 }
 
@@ -182,7 +213,9 @@ static int list_cmp(const Entry *a, const Entry *b, Sort s) {
 int view_list(const Entry *e, int n, const ListView *v, int *rows) {
   int k = 0;
   for (int i = 0; i < n; i++) {
-    if (!view_in_tab(&e[i], v->tab) || (v->on_console && !e[i].game && !e[i].other) || !view_match(e[i].item, v->query)) continue;
+    if (!view_in_tab(&e[i], v->tab) || (v->on_console && !e[i].game && !e[i].other) || !view_match(e[i].item, v->query) ||
+        shown_before(e, i, v->tab, v->on_console))
+      continue;
     int at = k++;
     for (; at > 0 && list_cmp(&e[i], &e[rows[at - 1]], v->sort) < 0; at--) rows[at] = rows[at - 1];
     rows[at] = i;
@@ -276,6 +309,7 @@ ErrKind error_kind(InstallCode c) {
   case INST_SPACE: return ERRK_SPACE;
   case INST_GAME_DIFFERS:
   case INST_NO_SOURCE: return ERRK_FILES;
+  case INST_NO_FIT: return ERRK_VERSION;
   default: return ERRK_OTHER;
   }
 }

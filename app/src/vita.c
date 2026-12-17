@@ -193,7 +193,7 @@ void vita_env(InstallEnv *env, VitaEnv *v, const Game *g) {
     v->has_patch = g->has_patch;
   }
   if (!v->base_url) v->base_url = base_url();
-  *env = (InstallEnv){REPATCH_ROOT, HUB_DATA_DIR, STATE_PATH, fetch, source_root, progress, cancelled, space, v};
+  *env = (InstallEnv){REPATCH_ROOT, HUB_DATA_DIR, STATE_PATH, fetch, source_root, progress, cancelled, space, v, g ? g->app_ver : NULL};
 }
 
 void vita_env_release(VitaEnv *v) {
@@ -307,7 +307,7 @@ void stats_ensure_id(State *s) {
 }
 
 const char *install_code_name(InstallCode c) {
-  static const char *names[] = {"OK", "CANCELLED", "NET", "DOWNLOAD_BAD", "SPACE", "NO_SOURCE", "GAME_DIFFERS", "WRITE", "STATE", "NOT_AVAILABLE"};
+  static const char *names[] = {"OK", "CANCELLED", "NET", "DOWNLOAD_BAD", "SPACE", "NO_SOURCE", "GAME_DIFFERS", "WRITE", "STATE", "NOT_AVAILABLE", "NO_FIT"};
   return (unsigned)c < sizeof names / sizeof *names ? names[c] : "?";
 }
 

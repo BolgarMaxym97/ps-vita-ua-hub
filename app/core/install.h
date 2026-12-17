@@ -21,6 +21,7 @@ typedef enum {
   INST_WRITE,         /* could not write to ux0: */
   INST_STATE,         /* could not save state.json */
   INST_NOT_AVAILABLE, /* a pending install whose translation is not in the catalog any more */
+  INST_NO_FIT,        /* no build of the translation was made from this game's files */
 } InstallCode;
 
 typedef enum { STAGE_PREPARE, STAGE_DOWNLOAD, STAGE_APPLY, STAGE_FINISH } InstallStage;
@@ -39,6 +40,8 @@ typedef struct {
   int (*cancelled)(void *ctx);
   int64_t (*free_space)(void *ctx); /* bytes, -1: unknown */
   void *ctx;
+  /* Optional: the game's APP_VER as it is, recorded for install_status. NULL: the variant's. */
+  const char *game_ver;
 } InstallEnv;
 
 typedef struct {
@@ -46,6 +49,11 @@ typedef struct {
   InstallStage stage;
   char detail[256];
 } InstallResult;
+
+/* For a game whose APP_VER no build is for: the newest build of this title id that was made from the
+ * game's files as they are (size and sha256 of every original, read with the update). Nothing is
+ * downloaded or made pending; a file in rePatch is only moved aside while its original is read. INST_OK and *out, or INST_NO_FIT, INST_CANCELLED. */
+InstallCode install_probe(const InstallEnv *env, const CatItem *item, const char *tid, const CatVariant **out, InstallResult *r);
 
 /* Install the variant (or update to it: an installed older version is replaced). Saves state after
  * each step; on failure or cancel the operation stays pending, for install_resume or install_remove. */
