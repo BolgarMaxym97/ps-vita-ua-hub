@@ -185,7 +185,16 @@ static int parse_item(const cJSON *o, CatItem *it) {
     cJSON_ArrayForEach(v, variants) if (parse_variant(v, &it->variants[it->nvariants])) it->nvariants++;
   }
 
-  if (!it->slug || !*it->slug || !it->title || !it->version || it->nvariants == 0) {
+  /* a program: what to download and the title id it installs as; the translation's own variants do not apply */
+  const cJSON *kind = cJSON_GetObjectItemCaseSensitive(o, "kind"), *vpk = cJSON_GetObjectItemCaseSensitive(o, "vpk");
+  if (cJSON_IsString(kind) && strcmp(kind->valuestring, "vpk") == 0) {
+    it->vpk_size = num(vpk, "size", -1);
+    it->vpk = cJSON_IsObject(vpk) && it->vpk_size > 0 && get_sha(vpk, "sha256", it->vpk_sha) && get_fixed(vpk, "tid", it->vpk_tid, sizeof it->vpk_tid) &&
+              is_tid(it->vpk_tid);
+    for (int i = 0; i < it->nvariants; i++) free_variant(&it->variants[i]);
+    it->nvariants = 0;
+  }
+  if (!it->slug || !*it->slug || !it->title || !it->version || (it->nvariants == 0 && !it->vpk)) {
     free_item(it);
     return 0;
   }

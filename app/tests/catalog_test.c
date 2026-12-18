@@ -79,6 +79,21 @@ static void test_rejects(void) {
   catalog_free(&c);
 }
 
+static void test_vpk(void) {
+#define VPK_ITEM(kind, vpk) "{\"v\":1,\"items\":[{\"slug\":\"hb\",\"title\":\"HB\",\"version\":\"1.0.0\",\"kind\":" kind ",\"vpk\":" vpk ",\"variants\":[]}]}"
+  Catalog c;
+  assert(catalog_parse(VPK_ITEM("\"vpk\"", "{\"url\":\"https://x/y.vpk\",\"size\":4096,\"sha256\":\"" SHA "\",\"tid\":\"VITA00042\"}"), &c) == 0);
+  assert(c.nitems == 1 && c.items[0].vpk && c.items[0].nvariants == 0 && c.items[0].vpk_size == 4096 && strcmp(c.items[0].vpk_tid, "VITA00042") == 0 &&
+         strcmp(c.items[0].vpk_sha, SHA) == 0);
+  catalog_free(&c);
+  /* without size, hash or a title id it cannot be installed: dropped */
+  assert(items_in(VPK_ITEM("\"vpk\"", "{\"size\":4096,\"sha256\":\"" SHA "\",\"tid\":\"vita00042\"}")) == 0);
+  assert(items_in(VPK_ITEM("\"vpk\"", "{\"size\":0,\"sha256\":\"" SHA "\",\"tid\":\"VITA00042\"}")) == 0);
+  assert(items_in(VPK_ITEM("\"vpk\"", "null")) == 0);
+  /* a translation with an unknown kind still needs its variants */
+  assert(items_in(VPK_ITEM("\"patch\"", "null")) == 0);
+}
+
 static void test_hub(void) {
   Catalog c;
   assert(catalog_parse("{\"v\":1,\"hub\":{\"version\":\"1.2.0\",\"min_version\":null,\"files\":[{\"path\":\"eboot.bin\",\"key\":\"hub/1.2.0/eboot.bin\",\"size\":3,\"sha256\":\"" SHA "\"},{\"path\":\"sce_sys/icon0.png\",\"key\":\"hub/1.2.0/sce_sys/icon0.png\",\"size\":0,\"sha256\":\"" SHA "\"}]},\"items\":[]}", &c) == 0);
@@ -105,6 +120,7 @@ int main(int argc, char **argv) {
   assert(argc == 2);
   test_real(argv[1]);
   test_rejects();
+  test_vpk();
   test_hub();
   test_versions();
   puts("catalog_test: ok");

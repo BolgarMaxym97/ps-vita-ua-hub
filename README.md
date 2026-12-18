@@ -22,7 +22,10 @@
 - **Пояснює, якщо гра не та.** Інший регіон чи версія: покаже, яка саме потрібна. Якщо версія інша,
   а потрібні файли гри ті самі, дасть встановити все одно.
 - **Питає, яку гру перекладати,** якщо на консолі кілька ігор, до яких підходить переклад.
+- **Ставить і програми з каталогу.** Homebrew-програми українською встановлюються тією ж кнопкою, без VitaShell.
 - Пошук, фільтр, скріншоти перекладів, оновлення перекладів і самого хаба.
+
+Каталог і завантаження перекладів для авторів: [psvita-ua-hub.bolgar-maxym.workers.dev](https://psvita-ua-hub.bolgar-maxym.workers.dev).
 
 | Сторінка гри | Кілька ігор на консолі |
 |:---:|:---:|
@@ -54,10 +57,9 @@
 
 ## Встановлення
 
-> Перший публічний випуск ще готується. `UAHub.vpk` з'явиться в
-> [Releases](https://github.com/BolgarMaxym97/ps-vita-ua-hub/releases).
-
-1. Скопіюй `UAHub.vpk` на консоль і встанови через VitaShell.
+1. Завантаж [`UAHub.vpk`](https://psvita-ua-hub.bolgar-maxym.workers.dev/dl/UAHub.vpk) (останній з
+   [Releases](https://github.com/BolgarMaxym97/ps-vita-ua-hub/releases/latest)), скопіюй на консоль і встанови
+   через VitaShell. Покроково: [сторінка встановлення](https://psvita-ua-hub.bolgar-maxym.workers.dev/install).
 2. Запусти **PS Vita UA Hub**. Якщо він попросить перезавантажити консоль, погодься.
 3. Вибери гру й натисни «Встановити переклад».
 4. Якщо після встановлення є підказка про мову, вибери в налаштуваннях гри саме її.
@@ -125,4 +127,4 @@ npm ci && npm test
 It finds your games, sets up the rePatch plugin if it is missing, downloads a small delta and rebuilds the
 translated files from your own copy on the console. Game files are never modified or distributed, and removing a
 translation restores the game. Requires taiHEN with unsafe homebrew enabled. The interface is in Ukrainian.
-The first public release is on its way.
+Download [`UAHub.vpk`](https://github.com/BolgarMaxym97/ps-vita-ua-hub/releases/latest) and install it with VitaShell.

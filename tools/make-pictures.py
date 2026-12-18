@@ -9,6 +9,8 @@
 --art-y N          top of the strip (default: the middle). Look at banner.jpg and move it: the icon
                    covers x 26-122 of its lower half and the title starts at x 138
 --shot FILE TEXT   up to six, in order; TEXT is the caption ("" for none). 960x544, as PS+START saves them
+--web FILE         the box art for the website (any proportions): web.jpg, at most 800 px on its long side.
+                   Alone (without --icon and --art) it changes only the box art of a published translation
 
 Writes to --out: icon.png, banner.jpg, shots/N.jpg, preview.png (how the game page's header will look),
 pictures.sql and upload.sh (you run it, nothing here does). Needs Pillow. docs/FILLING.md has the rest.
@@ -69,41 +71,32 @@ def make_banner(source, top, path):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--slug", required=True)
-    p.add_argument("--icon", required=True)
-    p.add_argument("--art", required=True)
+    p.add_argument("--icon")
+    p.add_argument("--art")
     p.add_argument("--art-y", type=int)
     p.add_argument("--shot", nargs=2, action="append", default=[], metavar=("FILE", "TEXT"))
+    p.add_argument("--web")
     p.add_argument("--out", required=True)
     a = p.parse_args()
+    if bool(a.icon) != bool(a.art) or not (a.icon or a.web):
+        fail("give --icon and --art, or --web, or all three")
+    if a.shot and not a.icon:
+        fail("--shot needs --icon and --art: the screenshots are replaced together with them")
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", a.slug) or a.slug == "hub":
         fail("bad --slug")
     if len(a.shot) > 6:
         fail("six screenshots at most")
 
-    os.makedirs(os.path.join(a.out, "shots"), exist_ok=True)
-    icon, banner = os.path.join(a.out, "icon.png"), os.path.join(a.out, "banner.jpg")
-    make_icon(a.icon, icon)
-    make_banner(a.art, a.art_y, banner)
-    names, rows = ["icon.png", "banner.jpg"], []
-    for n, (source, caption) in enumerate(a.shot, 1):
-        shot = Image.open(source).convert("RGB")
-        if shot.size != SHOT:
-            fail(f"{source}: {shot.width}x{shot.height}, a Vita screenshot is {SHOT[0]}x{SHOT[1]}")
-        name = f"shots/{n}.jpg"
-        shot.save(os.path.join(a.out, name), quality=90)
-        names.append(name)
-        rows.append(f"({q(a.slug)}, {n}, {q(sha256(os.path.join(a.out, name)))}, {q(caption or None)})")
-
-    preview = Image.new("RGB", (WIDTH, 190), (22, 24, 29))
-    preview.paste(Image.open(banner), (0, 0))
-    preview.paste(Image.open(icon).resize((88, 88), Image.LANCZOS), (30, 88))
-    preview.save(os.path.join(a.out, "preview.png"))
-
-    sql = [f"-- Pictures of {a.slug}. Made by tools/make-pictures.py.", f"DELETE FROM screenshots WHERE slug = {q(a.slug)};"]
-    if rows:
-        sql.append("INSERT INTO screenshots (slug, position, sha256, caption) VALUES\n " + ",\n ".join(rows) + ";")
-    sql.append(f"UPDATE translations SET icon_sha256 = {q(sha256(icon))}, banner_sha256 = {q(sha256(banner))}, "
-               f"updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE slug = {q(a.slug)};")
+    os.makedirs(a.out, exist_ok=True)
+    names, rows, sql = [], [], [f"-- Pictures of {a.slug}. Made by tools/make-pictures.py."]
+    if a.web:
+        web = os.path.join(a.out, "web.jpg")
+        make_web(a.web, web)
+        names.append("web.jpg")
+        sql.append(f"UPDATE translations SET web_image_sha256 = {q(sha256(web))}, web_image_type = 'jpg', "
+                   f"updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE slug = {q(a.slug)};")
+    if a.icon:
+        make_set(a, names, rows, sql)
     with open(os.path.join(a.out, "pictures.sql"), "w") as f:
         f.write("\n".join(sql) + "\n")
 
@@ -118,7 +111,48 @@ def main():
 
     for name in names:
         print(f"{os.path.getsize(os.path.join(a.out, name)):>8} B  {a.slug}/{name}")
-    print(f"look at {a.out}/preview.png, then run {a.out}/upload.sh from worker/")
+    print(f"look at the pictures in {a.out}, then run {a.out}/upload.sh from worker/")
+
+
+def make_web(source, path):
+    art = Image.open(source).convert("RGB")
+    long, short = max(art.size), min(art.size)
+    scale = max(min(1, 800 / long), 300 / short)
+    if long * scale > 1600:
+        fail(f"{source}: too elongated for box art")
+    art = art.resize((round(art.width * scale), round(art.height * scale)), Image.LANCZOS)
+    for quality in (88, 80, 70, 60):
+        art.save(path, quality=quality, optimize=True, progressive=True)
+        if os.path.getsize(path) <= 1024 * 1024:
+            return
+    fail(f"{source}: box art over 1 MB even at quality 60")
+
+
+def make_set(a, names, rows, sql):
+    os.makedirs(os.path.join(a.out, "shots"), exist_ok=True)
+    icon, banner = os.path.join(a.out, "icon.png"), os.path.join(a.out, "banner.jpg")
+    make_icon(a.icon, icon)
+    make_banner(a.art, a.art_y, banner)
+    names += ["icon.png", "banner.jpg"]
+    for n, (source, caption) in enumerate(a.shot, 1):
+        shot = Image.open(source).convert("RGB")
+        if shot.size != SHOT:
+            fail(f"{source}: {shot.width}x{shot.height}, a Vita screenshot is {SHOT[0]}x{SHOT[1]}")
+        name = f"shots/{n}.jpg"
+        shot.save(os.path.join(a.out, name), quality=90)
+        names.append(name)
+        rows.append(f"({q(a.slug)}, {n}, {q(sha256(os.path.join(a.out, name)))}, {q(caption or None)})")
+
+    preview = Image.new("RGB", (WIDTH, 190), (22, 24, 29))
+    preview.paste(Image.open(banner), (0, 0))
+    preview.paste(Image.open(icon).resize((88, 88), Image.LANCZOS), (30, 88))
+    preview.save(os.path.join(a.out, "preview.png"))
+
+    sql.append(f"DELETE FROM screenshots WHERE slug = {q(a.slug)};")
+    if rows:
+        sql.append("INSERT INTO screenshots (slug, position, sha256, caption) VALUES\n " + ",\n ".join(rows) + ";")
+    sql.append(f"UPDATE translations SET icon_sha256 = {q(sha256(icon))}, banner_sha256 = {q(sha256(banner))}, "
+               f"updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE slug = {q(a.slug)};")
 
 
 if __name__ == "__main__":

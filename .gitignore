@@ -1,6 +1,7 @@
 # builds and local files
 build-*/
 node_modules/
+worker/web/dist/
 .wrangler/
 .dev.vars
 work/

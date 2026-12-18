@@ -13,8 +13,8 @@ include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
 
 set(VITA_APP_NAME "PS Vita UA Hub")
 set(VITA_TITLEID  "UAHB00001")
-set(VITA_VERSION  "00.03")
-set(HUB_VERSION   "0.3.0" CACHE STRING "Version the app reports (User-Agent, stats, self-update)")
+set(VITA_VERSION  "01.00")
+set(HUB_VERSION   "1.0.0" CACHE STRING "Version the app reports (User-Agent, stats, self-update)")
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=gnu11 -O2 -Wall")
 
@@ -46,6 +46,7 @@ add_executable(${PROJECT_NAME}
   core/state.c
   core/taicfg.c
   core/vcd.c
+  core/vpk.c
   vendor/cjson/cJSON.c
   vendor/xdelta3/xdelta3.c
 )
@@ -66,6 +67,7 @@ target_link_libraries(${PROJECT_NAME}
   SceIofilemgr_stub
   SceNet_stub
   SceNetCtl_stub
+  ScePromoterUtil_stub
   ScePower_stub
   SceRtc_stub
   SceSsl_stub

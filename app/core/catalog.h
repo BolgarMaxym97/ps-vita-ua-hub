@@ -48,6 +48,11 @@ typedef struct {
   int nshots;
   CatVariant *variants;
   int nvariants;
+  /* a homebrew program ("kind":"vpk"): no variants; the app downloads GET /v1/vpk/<slug> and installs it */
+  int vpk;
+  int64_t vpk_size;
+  char vpk_sha[65];
+  char vpk_tid[10];
 } CatItem;
 
 typedef struct {

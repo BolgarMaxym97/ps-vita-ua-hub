@@ -24,6 +24,13 @@ interface TranslationRow {
   min_app: string | null;
   icon_sha256: string | null;
   banner_sha256: string | null;
+  web_image_sha256: string | null;
+  web_image_type: "jpg" | "png" | null;
+  kind: "patch" | "vpk";
+  vpk_url: string | null;
+  vpk_size: number | null;
+  vpk_sha256: string | null;
+  vpk_title_id: string | null;
   updated_at: string;
 }
 
@@ -74,8 +81,9 @@ export async function buildCatalog(db: D1Database): Promise<string> {
   const [translations, variants, files, screenshots, installs, hubs, hubFiles] = await db.batch([
     db.prepare(
       `SELECT slug, title, version, released_at, description, changelog, authors, authors_url, text_pct, textures_pct,
-              voice, hint, min_app, icon_sha256, banner_sha256, updated_at
-       FROM translations WHERE published = 1 ORDER BY updated_at DESC, slug`,
+              voice, hint, min_app, icon_sha256, banner_sha256, web_image_sha256, web_image_type, updated_at,
+              kind, vpk_url, vpk_size, vpk_sha256, vpk_title_id
+       FROM translations WHERE published = 1 AND link_broken_at IS NULL ORDER BY updated_at DESC, slug`,
     ),
     db.prepare(
       `SELECT v.id, v.slug, v.title_id, v.app_ver, v.region
@@ -112,6 +120,10 @@ export async function buildCatalog(db: D1Database): Promise<string> {
   const items = (translations.results as unknown as TranslationRow[]).map((t) => ({
     slug: t.slug,
     title: t.title,
+    kind: t.kind,
+    // A homebrew program: a VPK on its author's server. It has no variants, so an app that cannot
+    // install it yet leaves it out.
+    ...(t.kind === "vpk" ? { vpk: { url: t.vpk_url, size: t.vpk_size, sha256: t.vpk_sha256, tid: t.vpk_title_id } } : {}),
     version: t.version,
     released: t.released_at,
     updated: t.updated_at,
@@ -127,6 +139,9 @@ export async function buildCatalog(db: D1Database): Promise<string> {
     installs: counts.get(t.slug) ?? 0,
     icon: t.icon_sha256 === null ? null : { key: `${t.slug}/icon.png`, sha256: t.icon_sha256 },
     banner: t.banner_sha256 === null ? null : { key: `${t.slug}/banner.jpg`, sha256: t.banner_sha256 },
+    // the website's box art; the app does not read it
+    web_image:
+      t.web_image_sha256 === null || t.web_image_type === null ? null : { key: `${t.slug}/web.${t.web_image_type}`, sha256: t.web_image_sha256 },
     screenshots: (shotsBySlug.get(t.slug) ?? []).map((s) => ({
       key: `${t.slug}/shots/${s.position}.jpg`,
       sha256: s.sha256,

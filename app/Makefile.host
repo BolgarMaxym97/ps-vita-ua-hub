@@ -19,12 +19,13 @@ XD3 := vendor/xdelta3/xdelta3.c
 TESTS := catalog_test taicfg_test games_test view_test
 
 .PHONY: test clean
-test: $(addprefix $(B)/,$(TESTS)) $(B)/vcd_test $(B)/install_test
+test: $(addprefix $(B)/,$(TESTS)) $(B)/vcd_test $(B)/install_test $(B)/vpk_test
 	$(B)/catalog_test tests/fixtures/catalog.json
 	$(B)/taicfg_test
 	$(B)/view_test
 	rm -rf $(B)/games && mkdir -p $(B)/games && $(B)/games_test $(B)/games
 	rm -rf $(B)/inst && mkdir -p $(B)/inst && $(B)/install_test $(B)/inst
+	rm -rf $(B)/vpk && python3 tests/make_vpk_fixtures.py $(B)/vpk/fx && $(B)/vpk_test $(B)/vpk/fx $(B)/vpk
 	@if [ -f $(RL_SRC) ]; then $(B)/vcd_test $(RL_SRC) $(RL_DELTA) $(RL_SHA); \
 	 else echo "vcd_test: skipped (no Rayman work files)"; fi
 
@@ -49,6 +50,9 @@ $(B)/xdelta3.o: $(XD3) | $(B)
 
 $(B)/install_test: tests/install_test.c core/install.c core/state.c core/fsx.c core/games.c core/sfo.c core/catalog.c core/vcd.c $(CJSON) $(B)/xdelta3.o | $(B)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
+$(B)/vpk_test: tests/vpk_test.c core/vpk.c core/state.c core/fsx.c core/games.c core/sfo.c core/catalog.c $(CJSON) | $(B)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS) -lz
 
 # xdelta3 without sanitizers: it is vendored and slow under ASan
 $(B)/vcd_test: tests/vcd_test.c core/vcd.c $(XD3) | $(B)

@@ -82,7 +82,15 @@ static const Game *same_title(const CatItem *it, const Game *games, int ngames) 
   return NULL;
 }
 
+/* A program: installed when its title id is on the console; an update when the Hub put an older version. */
+static GameState program_state(const Entry *e) {
+  if (!e->game) return GS_CAN_INSTALL;
+  if (e->inst && e->inst->version && version_cmp(e->item->version, e->inst->version) > 0) return GS_UPDATE;
+  return GS_INSTALLED;
+}
+
 static GameState state_of(const Entry *e, const State *s, StatusFn status, void *ctx) {
+  if (e->item->vpk) return program_state(e);
   if (!e->game) return e->other ? GS_OTHER_REGION : GS_NOT_ON_CONSOLE;
   if (s->pending.op != OP_NONE && strcmp(s->pending.tid, e->game->tid) == 0) return GS_UNFINISHED;
   if (e->inst && !e->inst->version) return GS_UNFINISHED;
@@ -108,6 +116,7 @@ static int cmp_entry(const void *a, const void *b) {
 }
 
 static int has_tid(const CatItem *it, const char *tid) {
+  if (it->vpk) return strcmp(it->vpk_tid, tid) == 0;
   for (int v = 0; v < it->nvariants; v++)
     if (strcmp(it->variants[v].tid, tid) == 0) return 1;
   return 0;
@@ -116,7 +125,10 @@ static int has_tid(const CatItem *it, const char *tid) {
 static void fill(Entry *x, const CatItem *it, const Game *g, const Game *games, int ngames, const State *s, StatusFn status, void *ctx) {
   x->item = it;
   x->game = g;
-  if (g) {
+  if (g && it->vpk) {
+    for (int k = 0; k < s->ninstalled; k++)
+      if (strcmp(s->installed[k].tid, g->tid) == 0) x->inst = &s->installed[k];
+  } else if (g) {
     x->variant = catalog_variant(it, g->tid, g->app_ver);
     x->want = x->variant ? x->variant : newest_for(it, g->tid);
     for (int k = 0; k < s->ninstalled; k++)
@@ -186,6 +198,10 @@ int view_match(const CatItem *it, const char *query) {
   fold(query, q, sizeof q);
   for (char *w = strtok(q, " "); w; w = strtok(NULL, " ")) {
     int hit = strstr(title, w) != NULL;
+    if (!hit && it->vpk) {
+      fold(it->vpk_tid, tid, sizeof tid);
+      hit = strstr(tid, w) != NULL;
+    }
     for (int i = 0; i < it->nvariants && !hit; i++) {
       fold(it->variants[i].tid, tid, sizeof tid);
       hit = strstr(tid, w) != NULL;

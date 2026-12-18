@@ -47,6 +47,11 @@ void vita_env(InstallEnv *env, VitaEnv *v, const Game *g);
 void vita_env_release(VitaEnv *v);
 
 int64_t free_space(void);
+
+/* Download a homebrew program (GET /v1/vpk/<slug>, checked against the catalog's size and sha256),
+ * unpack it and hand it to the system installer. Progress: STAGE_DOWNLOAD, STAGE_APPLY (unpacking),
+ * STAGE_FINISH (the system installs). Cancellable before STAGE_FINISH. Nothing in state.json. */
+InstallCode vpk_install(const CatItem *it, VitaEnv *v, InstallResult *r);
 int launch_game(const char *tid);
 
 /* ---- self-update from the catalog's hub block. Returns only on failure (else the Hub restarts). ---- */

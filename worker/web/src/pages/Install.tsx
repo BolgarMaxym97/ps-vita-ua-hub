@@ -1,0 +1,97 @@
+import { ContactLinks } from "../components/ContactModal";
+import { CONTACTS } from "../contacts";
+
+// How to put PS Vita UA Hub on a console, for someone who has never done it: the VPK goes onto the
+// memory card through VitaShell and is installed from there.
+export function Install() {
+  return (
+    <main className="page page--narrow page--stack">
+      <h1>Встановити PS Vita UA Hub</h1>
+      <p className="lead">
+        Застосунок на консолі, з якого переклади з каталогу ставляться однією кнопкою. Він сам перевіряє консоль і сам ставить плагін rePatch, якщо
+        його немає.
+      </p>
+
+      <section className="box">
+        <h2>Що потрібно</h2>
+        <ul className="prose">
+          <li>
+            PS Vita або PS TV з <b>HENkaku</b> (Ensō, h-encore чи HENlo) і застосунком <b>VitaShell</b>. Якщо їх немає, спершу пройдіть інструкцію{" "}
+            <a href="https://vita.hacks.guide/" target="_blank" rel="noreferrer">
+              vita.hacks.guide
+            </a>
+            .
+          </li>
+          <li>
+            У застосунку <b>Settings → HENkaku Settings</b> увімкнено <b>Enable Unsafe Homebrew</b>.
+          </li>
+          <li>Wi-Fi і трохи місця на картці пам'яті: скільки саме, хаб покаже перед встановленням перекладу.</li>
+          <li>Своя копія гри, встановлена на консоль або на картці.</li>
+        </ul>
+      </section>
+
+      <section className="box">
+        <h2>Як встановити</h2>
+        <ol className="install__steps">
+          <li>
+            <a className="button button--small" href={CONTACTS.appVpk} download>
+              Завантажте UAHub.vpk
+            </a>{" "}
+            на комп'ютер. Посилання завжди веде на останню версію.
+          </li>
+          <li>
+            На консолі відкрийте <b>VitaShell</b> і натисніть <b>SELECT</b>: увімкнеться FTP, на екрані з'явиться адреса на кшталт{" "}
+            <span className="mono">ftp://192.168.0.10:1337</span>. Або підключіть консоль кабелем USB і в VitaShell натисніть <b>START → USB</b>.
+          </li>
+          <li>
+            Скопіюйте <span className="mono">UAHub.vpk</span> у корінь <span className="mono">ux0:</span> (FTP-клієнтом, наприклад FileZilla, або в
+            провідник, якщо підключено USB).
+          </li>
+          <li>
+            У VitaShell відкрийте <span className="mono">ux0:</span>, виберіть <span className="mono">UAHub.vpk</span>, натисніть <b>✕</b> і
+            підтвердьте встановлення. VitaShell попередить про розширені права: це нормально, хабу вони потрібні, щоб поставити rePatch.
+          </li>
+          <li>На головному екрані з'явиться PS Vita UA Hub. Запустіть його. Якщо він попросить перезавантажити консоль, погодьтеся.</li>
+          <li>Виберіть гру й натисніть «Встановити переклад».</li>
+        </ol>
+        <p className="small muted">
+          Нові версії хаб пропонує сам, перевстановлювати VPK вручну не треба. Усі версії:{" "}
+          <a href={CONTACTS.releases} target="_blank" rel="noreferrer">
+            GitHub Releases
+          </a>
+          .
+        </p>
+      </section>
+
+      <details className="box disclosure">
+        <summary>
+          <h2>Якщо не виходить</h2>
+        </summary>
+        <dl className="faq">
+          <dt>«Unsafe homebrew вимкнено»</dt>
+          <dd>Відкрийте Settings → HENkaku Settings, увімкніть «Enable Unsafe Homebrew» і запустіть хаб знову.</dd>
+          <dt>Після встановлення rePatch консоль перезавантажилась, а хаб не відкривається</dt>
+          <dd>
+            Без Ensō HENkaku після перезавантаження вимикається. Запустіть h-encore чи HENlo знову, потім хаб: він продовжить з того самого місця.
+          </dd>
+          <dt>Консоль не запускається після зміни плагінів</dt>
+          <dd>
+            Увімкніть її, утримуючи <b>L</b>: плагіни не завантажаться. Хаб залишає копію налаштувань у{" "}
+            <span className="mono">config.txt.uahub.bak</span>.
+          </dd>
+          <dt>«Інший регіон гри»</dt>
+          <dd>Title ID вашої гри (напр. PCSB00360) має збігатися з указаним у каталозі: у грі іншого регіону інші файли.</dd>
+          <dt>«Інша версія гри»</dt>
+          <dd>
+            Оновіть гру: … у куті LiveArea → «Перевірити оновлення». Або натисніть «Встановити все одно»: хаб спершу перевірить, чи підходять файли
+            гри.
+          </dd>
+          <dt>«Не вистачає місця»</dt>
+          <dd>Переклад розгортається на картці пам'яті повністю. Звільніть стільки, скільки показує хаб.</dd>
+        </dl>
+        <p className="small muted">Не допомогло — напишіть мені:</p>
+        <ContactLinks />
+      </details>
+    </main>
+  );
+}

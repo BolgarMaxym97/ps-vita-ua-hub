@@ -1,0 +1,93 @@
+import { SELF } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
+
+const ORIGIN = "https://hub.example";
+const SHA = (c: string) => c.repeat(64);
+
+async function seed() {
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO translations (slug, title, version, description, authors, text_pct, banner_sha256, web_image_sha256, web_image_type, updated_at, published)
+       VALUES ('kirby', 'Kirby <Planet> Robobot', '1.2.0', 'Перекладено «все» & навіть меню.', 'Side Quest', 100, ?, ?, 'jpg', '2026-11-05T10:00:00Z', 1)`,
+    ).bind(SHA("b"), SHA("c")),
+    env.DB.prepare(
+      `INSERT INTO variants (slug, region, title_id, app_ver) VALUES ('kirby', 'EU', 'PCSB00360', '01.01')`,
+    ),
+    env.DB.prepare(
+      `INSERT INTO translations (slug, title, version, published) VALUES ('hidden', 'Hidden Game', '1.0.0', 0)`,
+    ),
+  ]);
+}
+
+describe("website pages for search engines", () => {
+  beforeEach(async () => {
+    await env.DB.exec("DELETE FROM screenshots; DELETE FROM variant_files; DELETE FROM variants; DELETE FROM translations; DELETE FROM events;");
+    await seed();
+  });
+
+  it("drops a trailing slash", async () => {
+    const response = await SELF.fetch(`${ORIGIN}/t/kirby/`, { redirect: "manual" });
+    expect(response.status).toBe(301);
+    expect(response.headers.get("Location")).toBe(`${ORIGIN}/t/kirby`);
+  });
+
+  it("gives the catalog its title and a link to every published translation", async () => {
+    const response = await SELF.fetch(`${ORIGIN}/`);
+    expect(response.status).toBe(200);
+    const html = await response.text();
+
+    expect(html).toContain("<title>Українські переклади ігор для PS Vita — PS Vita UA Hub</title>");
+    expect(html).toContain(`<link rel="canonical" href="${ORIGIN}/">`);
+    expect(html).toContain('href="/t/kirby">Kirby &lt;Planet&gt; Robobot</a>');
+    expect(html).not.toContain("Hidden Game");
+    expect(html).toContain("1 переклад.");
+    expect(html).not.toContain("noindex");
+    expect(html).toMatch(/<script type="module"[^>]+src="\/assets\//); // still the SPA
+  });
+
+  it("describes a translation, escaping what its author wrote", async () => {
+    const html = await (await SELF.fetch(`${ORIGIN}/t/kirby`)).text();
+
+    expect(html).toContain("<title>Kirby &lt;Planet&gt; Robobot українською — переклад для PS Vita | PS Vita UA Hub</title>");
+    expect(html).toContain('content="Український переклад Kirby &lt;Planet&gt; Robobot для PS Vita. Перекладено «все» &amp; навіть меню."');
+    expect(html).toContain(`<meta property="og:image" content="${ORIGIN}/v1/f/kirby/web.jpg">`);
+    expect(html).toContain("<h1>Kirby &lt;Planet&gt; Robobot — український переклад</h1>");
+    expect(html).toContain("Title ID: PCSB00360");
+  });
+
+  it("answers 404 with noindex for an unknown or unpublished translation", async () => {
+    for (const path of ["/t/hidden", "/t/nope", "/submission/nope"]) {
+      const response = await SELF.fetch(`${ORIGIN}${path}`);
+      expect(response.status, path).toBe(404);
+      expect(await response.text()).toContain('<meta name="robots" content="noindex">');
+    }
+  });
+
+  it("serves the feedback form as a page", async () => {
+    const response = await SELF.fetch(`${ORIGIN}/feedback?k=translation&t=kirby`);
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("<title>Повідомити про проблему — PS Vita UA Hub</title>");
+    expect(html).toContain(`<link rel="canonical" href="${ORIGIN}/feedback">`);
+  });
+
+  it("keeps personal pages out of the index", async () => {
+    const html = await (await SELF.fetch(`${ORIGIN}/my`)).text();
+    expect(html).toContain('<meta name="robots" content="noindex">');
+  });
+
+  it("lists the pages in sitemap.xml and points robots.txt at it", async () => {
+    const sitemap = await (await SELF.fetch(`${ORIGIN}/sitemap.xml`)).text();
+    expect(sitemap).toContain(`<loc>${ORIGIN}/</loc><lastmod>2026-11-05</lastmod>`);
+    expect(sitemap).toContain(`<loc>${ORIGIN}/t/kirby</loc><lastmod>2026-11-05</lastmod>`);
+    expect(sitemap).toContain(`<loc>${ORIGIN}/install</loc>`);
+    expect(sitemap).toContain(`<loc>${ORIGIN}/support</loc>`);
+    expect(sitemap).toContain(`<loc>${ORIGIN}/feedback</loc>`);
+    expect(sitemap).not.toContain("hidden");
+
+    const robots = await (await SELF.fetch(`${ORIGIN}/robots.txt`)).text();
+    expect(robots).toContain(`Sitemap: ${ORIGIN}/sitemap.xml`);
+    expect(robots).toContain("Disallow: /my");
+  });
+});

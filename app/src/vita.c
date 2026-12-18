@@ -11,6 +11,8 @@
 #include <psp2/kernel/sysmem.h>
 #include <psp2/net/netctl.h>
 #include <psp2/power.h>
+#include <psp2/promoterutil.h>
+#include <psp2/sysmodule.h>
 #include <psp2/vshbridge.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,6 +24,7 @@
 #include "net.h"
 #include "sfo.h"
 #include "taicfg.h"
+#include "vpk.h"
 
 #define PLUGIN_SRC "app0:res/repatch.skprx"
 #define PLUGIN_DST "ur0:tai/repatch.skprx"
@@ -199,6 +202,120 @@ void vita_env(InstallEnv *env, VitaEnv *v, const Game *g) {
 void vita_env_release(VitaEnv *v) {
   for (int i = 0; i < 2; i++)
     if (v->mounts[i][0]) sceAppMgrUmount(v->mounts[i]), v->mounts[i][0] = 0;
+}
+
+/* ---------------- homebrew programs ---------------- */
+
+#define VPK_FILE "ux0:temp/uahub_vpk.vpk"
+#define VPK_DIR "ux0:temp/uahub_vpk" /* the system installer takes the program from here */
+#define HEAD_TEMPLATE SELF_DIR "/sce_sys/package/head.bin"
+
+static InstallCode vfail(InstallResult *r, InstallCode c, InstallStage st, const char *detail) {
+  r->code = c, r->stage = st;
+  snprintf(r->detail, sizeof r->detail, "%s", detail);
+  return c;
+}
+
+static int unpack_progress(void *ctx, uint64_t done, uint64_t total) {
+  VitaEnv *v = ctx;
+  sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DISABLE_AUTO_SUSPEND);
+  if (v->on_progress) v->on_progress(STAGE_APPLY, 0, 1, done, total);
+  return v->on_cancel && v->on_cancel();
+}
+
+/* The Hub's own head.bin, made for it when it was installed, with the program's content id. */
+static int write_head(const char *content_id, char *err, size_t cap) {
+  long len = 0;
+  uint8_t *tmpl = (uint8_t *)read_file(HEAD_TEMPLATE, &len), *head = NULL;
+  if (!tmpl) return snprintf(err, cap, "no %s", HEAD_TEMPLATE), -1;
+  int r = headbin_make(tmpl, (size_t)len, content_id, &head, err, cap);
+  free(tmpl);
+  if (r != 0) return -1;
+  char path[256];
+  snprintf(path, sizeof path, VPK_DIR "/sce_sys/package/head.bin");
+  fsx_parent_dirs(path);
+  SceUID fd = sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666);
+  int w = fd >= 0 ? sceIoWrite(fd, head, (SceSize)len) : -1;
+  if (fd >= 0) sceIoClose(fd);
+  free(head);
+  return w == len ? 0 : (snprintf(err, cap, "cannot write %s", path), -1);
+}
+
+/* The system installer (promoter), with the PAF module it runs on. 0 or the first error code. */
+static int promote(const char *dir) {
+  static uint32_t paf_arg[] = {0x180000, 0xFFFFFFFF, 0xFFFFFFFF, 1, 0xFFFFFFFF, 0xFFFFFFFF};
+  int paf_result = -1;
+  SceSysmoduleOpt opt = {sizeof opt, &paf_result, {-1, -1}};
+  int r = sceSysmoduleLoadModuleInternalWithArg(SCE_SYSMODULE_INTERNAL_PAF, sizeof paf_arg, paf_arg, &opt);
+  if (r < 0) return r;
+  r = sceSysmoduleLoadModuleInternal(SCE_SYSMODULE_INTERNAL_PROMOTER_UTIL);
+  if (r >= 0) {
+    r = scePromoterUtilityInit();
+    if (r >= 0) {
+      r = scePromoterUtilityPromotePkgWithRif(dir, 1);
+      scePromoterUtilityExit();
+    }
+    sceSysmoduleUnloadModuleInternal(SCE_SYSMODULE_INTERNAL_PROMOTER_UTIL);
+  }
+  paf_result = -1;
+  sceSysmoduleUnloadModuleInternalWithArg(SCE_SYSMODULE_INTERNAL_PAF, 0, NULL, &opt);
+  return r < 0 ? r : 0;
+}
+
+InstallCode vpk_install(const CatItem *it, VitaEnv *v, InstallResult *r) {
+  memset(r, 0, sizeof *r);
+  char err[256] = "", sha[65], content_id[37];
+  if (!it->vpk) return vfail(r, INST_NOT_AVAILABLE, STAGE_PREPARE, "not a program");
+  if (!fsx_exists(HEAD_TEMPLATE)) return vfail(r, INST_WRITE, STAGE_PREPARE, "no " HEAD_TEMPLATE);
+  fsx_remove_tree(VPK_DIR);
+  int64_t have = fsx_size(VPK_FILE);
+  if (have > it->vpk_size) sceIoRemove(VPK_FILE), have = 0;
+  /* the download, the unpacked copy (at most about twice the VPK), then the installed program */
+  int64_t need = it->vpk_size - (have > 0 ? have : 0) + 2 * it->vpk_size, free_b = free_space();
+  if (free_b >= 0 && free_b < need) return vfail(r, INST_SPACE, STAGE_PREPARE, "not enough space for the program");
+  fsx_mkdirs("ux0:temp");
+
+  if (have != it->vpk_size) {
+    char url[300];
+    snprintf(url, sizeof url, "%s/v1/vpk/%s", v->base_url ? v->base_url : base_url(), it->slug);
+    v->file = 0, v->nfiles = 1;
+    NetResult nr;
+    if (net_get_file(url, VPK_FILE, fetch_progress, v, &nr) != 0) {
+      if (v->on_cancel && v->on_cancel()) return vfail(r, INST_CANCELLED, STAGE_DOWNLOAD, "");
+      snprintf(err, sizeof err, "%s (HTTP %ld)", nr.error, nr.http);
+      if (nr.http >= 400) sceIoRemove(VPK_FILE); /* the link is broken: do not resume into it later */
+      return vfail(r, INST_NET, STAGE_DOWNLOAD, err);
+    }
+  }
+  int64_t size = -1;
+  if (fsx_sha256(VPK_FILE, sha, &size) != 0 || size != it->vpk_size || strcmp(sha, it->vpk_sha) != 0) {
+    sceIoRemove(VPK_FILE);
+    return vfail(r, INST_DOWNLOAD_BAD, STAGE_DOWNLOAD, "the VPK differs from the catalog (size or sha256)");
+  }
+
+  int x = vpk_extract(VPK_FILE, VPK_DIR, unpack_progress, v, NULL, err, sizeof err);
+  if (x == -2) {
+    fsx_remove_tree(VPK_DIR);
+    return vfail(r, INST_CANCELLED, STAGE_APPLY, "");
+  }
+  sceIoRemove(VPK_FILE); /* checked and unpacked: the room goes to the program */
+  if (x != 0 || vpk_check_dir(VPK_DIR, it->vpk_tid, content_id, err, sizeof err) != 0) {
+    fsx_remove_tree(VPK_DIR);
+    return vfail(r, INST_DOWNLOAD_BAD, STAGE_APPLY, err);
+  }
+
+  if (v->on_progress) v->on_progress(STAGE_FINISH, 0, 1, 0, 0);
+  if (write_head(content_id, err, sizeof err) != 0) {
+    fsx_remove_tree(VPK_DIR);
+    return vfail(r, INST_WRITE, STAGE_FINISH, err);
+  }
+  int p = promote(VPK_DIR);
+  fsx_remove_tree(VPK_DIR); /* the installer moved the files away; anything left is ours */
+  if (p != 0) {
+    snprintf(err, sizeof err, "system installer: 0x%08X", (unsigned)p);
+    return vfail(r, INST_WRITE, STAGE_FINISH, err);
+  }
+  return INST_OK;
 }
 
 /* ---------------- self-update ---------------- */

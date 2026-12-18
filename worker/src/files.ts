@@ -10,7 +10,7 @@ const PATH = "[A-Za-z0-9_][A-Za-z0-9_.+ -]*(?:/[A-Za-z0-9_][A-Za-z0-9_.+ -]*)*";
 // Versioned keys: their bytes never change once uploaded.
 const VERSIONED = new RegExp(`^(?:${SLUG}/${VERSION}/[A-Z]{4}\\d{5}-\\d{4}|hub/${VERSION})/${PATH}$`);
 // Pictures: replaced in place under the same key.
-const PICTURE = new RegExp(`^${SLUG}/(?:icon\\.png|banner\\.jpg|shots/[1-6]\\.jpg)$`);
+const PICTURE = new RegExp(`^${SLUG}/(?:icon\\.png|banner\\.jpg|shots/[1-6]\\.jpg|web\\.(?:jpg|png))$`);
 
 export function isFileKey(key: string): boolean {
   return (VERSIONED.test(key) || PICTURE.test(key)) && !key.includes("..");

@@ -13,6 +13,7 @@
 #include "config.h"
 #include "fsx.h"
 #include "net.h"
+#include "vpk.h"
 
 App app;
 
@@ -131,20 +132,41 @@ static void remove_proto_leftovers(void) {
   for (unsigned i = 0; i < sizeof dirs / sizeof *dirs; i++) fsx_remove_tree(dirs[i]);
 }
 
+static void scan_games(void) {
+  free(app.games);
+  app.games = NULL;
+  app.ngames = 0;
+  static const char *roots[] = {"ux0:app", "gro0:app"};
+  games_scan(roots, 2, "ux0:patch", &app.games, &app.ngames);
+}
+
 static void run_load(void) {
   remove_proto_leftovers();
   checks_run(&app.chk);
   app_log("console: unsafe %d, rePatch config %d loaded %d, enso %d, free %lld MB, net %d", app.chk.unsafe, app.chk.repatch_in_config,
           app.chk.repatch_loaded, app.chk.enso, (long long)(app.chk.free_bytes >> 20), app.chk.network);
-  free(app.games);
-  app.games = NULL;
-  static const char *roots[] = {"ux0:app", "gro0:app"};
-  games_scan(roots, 2, "ux0:patch", &app.games, &app.ngames);
+  scan_games();
   load_catalog();
+}
+
+/* A homebrew program: the system installs it; the record only says which version the Hub put. */
+static void run_program(void) {
+  Job *j = &app.job;
+  VitaEnv v = {.on_progress = on_progress, .on_cancel = on_cancel};
+  app_log("%s: %s program %s %s", j->item->title, j->update ? "update to" : "install", j->item->version, j->item->vpk_tid);
+  j->code = vpk_install(j->item, &v, &j->res);
+  if (j->code == INST_OK && (vpk_record(&app.st, j->item) != 0 || state_save(STATE_PATH, &app.st) != 0)) {
+    j->code = INST_STATE; /* installed all the same: only "update" will not show for it */
+    snprintf(j->res.detail, sizeof j->res.detail, "cannot write %s", STATE_PATH);
+  }
 }
 
 static void run_install(void) {
   Job *j = &app.job;
+  if (j->item->vpk) {
+    run_program();
+    return;
+  }
   InstallEnv env;
   VitaEnv v = {.on_progress = on_progress, .on_cancel = on_cancel};
   vita_env(&env, &v, j->game);
@@ -239,7 +261,15 @@ void app_start_load(void) {
 
 void app_start_install(int i) {
   const Entry *e = app_entry(i);
-  if (!e || !e->game || !(e->variant || e->want)) return; /* no exact build: install_probe picks one */
+  if (!e) return;
+  if (e->item->vpk) { /* a program: its game is itself, here only when it is installed */
+    app.job.item = e->item, app.job.variant = NULL, app.job.game = NULL;
+    snprintf(app.job.tid, sizeof app.job.tid, "%s", e->item->vpk_tid);
+    app.job.update = e->inst && e->inst->version;
+    start(JOB_INSTALL);
+    return;
+  }
+  if (!e->game || !(e->variant || e->want)) return; /* no exact build: install_probe picks one */
   app.job.item = e->item, app.job.variant = e->variant, app.job.game = e->game;
   snprintf(app.job.tid, sizeof app.job.tid, "%s", e->game->tid);
   app.job.update = e->inst && e->inst->version;
@@ -248,7 +278,7 @@ void app_start_install(int i) {
 
 void app_start_remove(int i) {
   const Entry *e = app_entry(i);
-  if (!e || !e->game) return;
+  if (!e || !e->game || e->item->vpk) return; /* a program is removed in the system's own menu */
   app.job.item = e->item, app.job.variant = NULL, app.job.game = e->game;
   snprintf(app.job.tid, sizeof app.job.tid, "%s", e->game->tid);
   app.job.update = 0;
@@ -285,6 +315,10 @@ void app_job_done(void) {
   default: break;
   }
   if (j->kind != JOB_LOAD) checks_run(&app.chk); /* free space changed */
+  if (j->kind == JOB_INSTALL && j->item && j->item->vpk) { /* the new program is a "game" of the list now */
+    j->game = NULL;
+    scan_games();
+  }
   app_rebuild();
   if (j->kind == JOB_LOAD) {
     app.cur = -1;

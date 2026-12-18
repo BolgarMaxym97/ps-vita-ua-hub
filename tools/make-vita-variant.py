@@ -7,6 +7,12 @@
         --new   data/extra.dat       out/data/extra.dat \
         --out work/hub
 
+    make-vita-variant.py --tid PCSB00000 --app-ver 01.01 --region EU --delta ... --package my-game.zip
+
+--package ZIP: instead of --out, adds the variant to a translation package for the PS Vita UA Hub
+    website (Додати переклад → «Готовий пакет»): manifest.json plus the deltas and new files. Run it
+    once per game build with the same ZIP: a variant with the same TID and APP_VER is replaced.
+    --slug and --version are not needed then: the website asks for them.
 --delta PATH SOURCE ORIGINAL MODIFIED: the console rebuilds MODIFIED from its own ORIGINAL
     (SOURCE: app = the game, patch = its update) and a VCDIFF made here.
 --new PATH FILE: a file the game does not have, downloaded as it is.
@@ -28,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 BUCKET = "psvita-ua-hub-files"
 DATABASE = "psvita-ua-hub"
@@ -79,19 +86,23 @@ def q(value):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--slug", required=True)
-    p.add_argument("--version", required=True, help="of the translation, 1.0.0")
+    p.add_argument("--slug", help="needed with --out")
+    p.add_argument("--version", help="of the translation, 1.0.0; needed with --out")
     p.add_argument("--tid", required=True, help="title id, PCSB00000")
     p.add_argument("--app-ver", required=True, help="APP_VER of the build it fits, 01.01")
     p.add_argument("--region", required=True, choices=["EU", "US", "JP", "ASIA"])
     p.add_argument("--delta", nargs=4, action="append", default=[], metavar=("PATH", "SOURCE", "ORIGINAL", "MODIFIED"))
     p.add_argument("--new", nargs=2, action="append", default=[], metavar=("PATH", "FILE"))
-    p.add_argument("--out", required=True)
+    where = p.add_mutually_exclusive_group(required=True)
+    where.add_argument("--out", help="a folder: r2/, variant.json, variant.sql, upload.sh for the maintainer")
+    where.add_argument("--package", help="a zip for the website; created, or the variant added to it")
     a = p.parse_args()
 
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", a.slug) or a.slug == "hub":
+    if a.package:
+        a.slug, a.version = "package", "0.0.0"
+    if not a.slug or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", a.slug) or a.slug == "hub":
         fail("bad --slug")
-    if not re.fullmatch(r"\d+\.\d+\.\d+", a.version):
+    if not a.version or not re.fullmatch(r"\d+\.\d+\.\d+", a.version):
         fail("bad --version")
     if not re.fullmatch(r"[A-Z]{4}\d{5}", a.tid):
         fail("bad --tid")
@@ -106,7 +117,8 @@ def main():
         fail("xdelta3 not found")
 
     prefix = f"{a.slug}/{a.version}/{a.tid}-{a.app_ver.replace('.', '')}"
-    r2 = os.path.join(a.out, "r2")
+    staging = tempfile.mkdtemp() if a.package else None
+    r2 = staging or os.path.join(a.out, "r2")
     files = []
 
     for path, source, original, modified in a.delta:
@@ -141,6 +153,10 @@ def main():
         })
 
     files.sort(key=lambda f: f["path"])
+    if a.package:
+        add_to_package(a.package, a, files, r2, prefix)
+        shutil.rmtree(staging)
+        return
     variant = {
         "tid": a.tid, "app_ver": a.app_ver, "region": a.region,
         "space": sum(f["dst"]["size"] + f["size"] for f in files),
@@ -179,6 +195,37 @@ def main():
     for f_ in files:
         print(f"{f_['kind']:5} {f_['path']}  {f_['dst']['size']} B  <- {f_['size']} B  {f_['key']}")
     print(f"space needed: {variant['space']} B\nwritten: {a.out}/variant.json, variant.sql, upload.sh, r2/")
+
+
+def add_to_package(package, a, files, r2, prefix):
+    """The variant into the website's package: manifest.json + <TID>-<APPVER digits>/<path>[.vcdiff]."""
+    folder = f"{a.tid}-{a.app_ver.replace('.', '')}"
+    manifest = {"format": 1, "variants": []}
+    kept = {}
+    if os.path.exists(package):
+        with zipfile.ZipFile(package) as z:
+            manifest = json.loads(z.read("manifest.json"))
+            for name in z.namelist():
+                if name != "manifest.json" and not name.startswith(folder + "/"):
+                    kept[name] = z.read(name)
+    manifest["variants"] = [v for v in manifest["variants"] if (v["tid"], v["app_ver"]) != (a.tid, a.app_ver)]
+    entries = []
+    for f_ in files:
+        entry = {k: v for k, v in f_.items() if k != "key"}
+        entries.append(entry)
+    manifest["variants"].append({"tid": a.tid, "app_ver": a.app_ver, "region": a.region, "files": entries})
+    manifest["variants"].sort(key=lambda v: (v["tid"], v["app_ver"]))
+    tmp = package + ".tmp"
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+        for name, data in kept.items():
+            z.writestr(name, data)
+        for f_ in files:
+            name = folder + f_["key"][len(prefix):]
+            z.write(os.path.join(r2, f_["key"]), name)
+    os.replace(tmp, package)
+    size = os.path.getsize(package)
+    print(f"{package}: {len(manifest['variants'])} variant(s), {size} B" + ("  (over 50 MB: the website will not take it)" if size > 50 << 20 else ""))
 
 
 if __name__ == "__main__":

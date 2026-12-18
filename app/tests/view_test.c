@@ -238,6 +238,33 @@ static void test_other_version_installed(void) {
   free(e);
 }
 
+/* A homebrew program: installed when its title id is on the console, an update for an older record. */
+static void test_program(void) {
+  CatItem items[] = {
+      {.slug = "hb", .title = "Homebrew", .version = "1.1.0", .vpk = 1, .vpk_size = 100, .vpk_tid = "VITA00042"},
+      {.slug = "hb2", .title = "Other", .version = "1.0.0", .vpk = 1, .vpk_size = 100, .vpk_tid = "VITA00043"},
+      {.slug = "hb3", .title = "Third", .version = "1.0.0", .vpk = 1, .vpk_size = 100, .vpk_tid = "VITA00044"},
+  };
+  Catalog c = {.v = 1, .items = items, .nitems = 3};
+  Game games[] = {{.tid = "VITA00042", .app_ver = "01.00"}, {.tid = "VITA00043", .app_ver = "01.00"}};
+  StInstall inst[] = {{.slug = "hb", .version = "1.0.0", .tid = "VITA00042"}, {.slug = "hb3", .version = "1.0.0", .tid = "VITA00044"}};
+  State s = {.installed = inst, .ninstalled = 2};
+  InstallStatus never = STATUS_FILES_GONE; /* the files check does not apply to a program */
+  Entry *e;
+  int n = view_build(&c, games, 2, &s, status_ok, &never, &e);
+  assert(n == 3);
+  for (int i = 0; i < n; i++) {
+    if (strcmp(e[i].item->slug, "hb") == 0) assert(e[i].state == GS_UPDATE && e[i].game == &games[0] && e[i].inst == &inst[0]);
+    if (strcmp(e[i].item->slug, "hb2") == 0) assert(e[i].state == GS_INSTALLED && e[i].game == &games[1] && !e[i].inst); /* put there by hand */
+    if (strcmp(e[i].item->slug, "hb3") == 0) assert(e[i].state == GS_CAN_INSTALL && !e[i].game && !e[i].inst); /* deleted since */
+    assert(!e[i].variant && !e[i].want);
+  }
+  assert(view_match(&items[0], "vita00042") && !view_match(&items[0], "vita00043"));
+  NeededGame need[3];
+  assert(view_needed_games(&items[0], need, 3) == 0);
+  free(e);
+}
+
 int main(void) {
   test_states();
   test_two_games();
@@ -247,6 +274,7 @@ int main(void) {
   test_wrong_game();
   test_words();
   test_wrap();
+  test_program();
   puts("view_test: ok");
   return 0;
 }

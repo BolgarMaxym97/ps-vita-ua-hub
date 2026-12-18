@@ -1,0 +1,274 @@
+// The GitHub Action's side of a submission (scripts/validate-submission.ts). Each request is signed
+// with VERDICT_HMAC (src/action-auth.ts) and works only while the submission is `validating`.
+//
+// GET  /v1/submissions/<id>/action                 - what was declared: sizes, sha256, games
+//                                                    (a VPK by link: format "vpk" and {url, size})
+// GET  /v1/submissions/<id>/action/<patch|icon|banner|shotN|web> - the uploaded file
+// PUT  /v1/submissions/<id>/action/out/<name>      - what the Action made: f/<TID>-<APPVER>/<path>[.vcdiff]
+//                                                    (each file of the package), icon.png, banner.jpg,
+//                                                    shotN.jpg, web.jpg|png, filelist.txt
+// POST /v1/submissions/<id>/verdict                - the result -> review or failed
+
+import { verifyRequest } from "./action-auth";
+import type { Outbound } from "./outbound";
+import { failureOf, notifyFailure, notifyModerator } from "./telegram";
+import { MAX_SHOTS, PART_LIMITS, PARTS, type SubmissionVariant, type UploadPart } from "./submission-form";
+import { declaredShots, fail, incomingKey, json, notAllowed, removeIncoming, type Report, type SubmissionRow } from "./submissions";
+import { IMAGES, WEB_IMAGE } from "./validate/content";
+import { entryName, LIMITS, parseManifest, PATH, type Issue, type Manifest } from "./validate/package";
+
+const ROUTE = /^\/v1\/submissions\/([0-9a-f]{16})\/(?:action(?:\/(patch|icon|banner|shot[1-6]|web)|\/out\/(.+))?|(verdict))$/;
+const OUT_NAME = /^(?:icon\.png|banner\.jpg|shot[1-6]\.jpg|web\.(?:jpg|png)|filelist\.txt|f\/[A-Z]{4}\d{5}-\d{4}\/(.+))$/;
+const MAX_VERDICT_BYTES = 256 * 1024; // the manifest comes with it
+
+export function outKey(id: string, name: string): string {
+  return `incoming/${id}/out/${name}`;
+}
+
+function outLimit(name: string): number {
+  if (name.startsWith("f/")) return LIMITS.unpacked;
+  if (name === "filelist.txt") return 1024 * 1024;
+  if (name.startsWith("shot")) return IMAGES.shot.maxBytes;
+  if (name.startsWith("web.")) return WEB_IMAGE.maxBytes;
+  return name === "icon.png" ? PART_LIMITS.icon : PART_LIMITS.banner;
+}
+
+// An output's name as sent (each segment percent-encoded), or null when it is not one the Action makes.
+function outName(raw: string): string | null {
+  let name: string;
+  try {
+    name = raw.split("/").map(decodeURIComponent).join("/");
+  } catch {
+    return null;
+  }
+  const match = OUT_NAME.exec(name);
+  if (!match) return null;
+  if (match[1] !== undefined && (!PATH.test(match[1].replace(/\.vcdiff$/, "")) || match[1].includes(".."))) return null;
+  return name;
+}
+
+export async function handleAction(request: Request, env: Env, ctx: ExecutionContext, out: Outbound): Promise<Response | null> {
+  const match = ROUTE.exec(new URL(request.url).pathname);
+  if (!match) return null;
+  const [, id, part, rawOut, verdict] = match;
+
+  if (!(await verifyRequest(env.VERDICT_HMAC, request))) return fail(401, "BAD_SIGNATURE", "bad signature");
+  const row = await env.DB.prepare("SELECT * FROM submissions WHERE id = ?").bind(id).first<SubmissionRow>();
+  if (!row) return fail(404, "NOT_FOUND", "no such submission");
+  if (row.status !== "validating") return fail(409, "NOT_VALIDATING", `status is ${row.status}`);
+
+  if (verdict) return request.method === "POST" ? acceptVerdict(request, env, ctx, out, row) : notAllowed(["POST"]);
+  if (rawOut !== undefined) {
+    const name = outName(rawOut);
+    if (!name) return fail(404, "NOT_FOUND", "not an output name");
+    return request.method === "PUT" ? storeOutput(request, env, id, name) : notAllowed(["PUT"]);
+  }
+  if (request.method !== "GET") return notAllowed(["GET"]);
+  if (part) return sendUpload(env, id, part as UploadPart);
+  const vpk = row.format === "vpk";
+  return json({
+    id,
+    format: row.format,
+    vpk: vpk ? { url: row.vpk_url, size: row.patch_size } : null,
+    variants: JSON.parse(row.variants_json) as SubmissionVariant[],
+    files: Object.fromEntries(PARTS.filter((p) => !vpk || p !== "patch").map((p) => [p, { size: row[`${p}_size`], sha256: row[`${p}_sha256`] }])),
+    shots: declaredShots(row).map(({ size, sha256 }) => ({ size, sha256 })),
+    web: row.web_size ? { size: row.web_size, sha256: row.web_sha256 } : null,
+  });
+}
+
+async function sendUpload(env: Env, id: string, part: UploadPart): Promise<Response> {
+  const object = await env.FILES.get(incomingKey(id, part));
+  if (!object) return fail(404, "NOT_FOUND", "file missing");
+  return new Response(object.body, { headers: { "Content-Type": "application/octet-stream", "Content-Length": String(object.size) } });
+}
+
+async function storeOutput(request: Request, env: Env, id: string, name: string): Promise<Response> {
+  const size = Number(request.headers.get("Content-Length"));
+  if (!Number.isSafeInteger(size) || size <= 0 || size > outLimit(name) || request.body === null) return fail(413, "TOO_LARGE", "bad size");
+  try {
+    await env.FILES.put(outKey(id, name), request.body, { sha256: request.headers.get("X-Content-Sha256")! });
+  } catch {
+    return fail(400, "CHECKSUM", "checksum mismatch");
+  }
+  return new Response(null, { status: 204 });
+}
+
+type FileRef = { size: number; sha256: string };
+
+interface Verdict {
+  ok: boolean;
+  issues: Issue[];
+  stats: NonNullable<Report["stats"]>;
+  tree: string;
+  manifest: Manifest | null;
+  vpk: { tid: string; title: string; size: number; sha256: string } | null;
+  icon: FileRef | null;
+  banner: FileRef | null;
+  shots: FileRef[];
+  web: (FileRef & { type: "jpg" | "png" }) | null;
+}
+
+async function acceptVerdict(request: Request, env: Env, ctx: ExecutionContext, out: Outbound, row: SubmissionRow): Promise<Response> {
+  const text = await request.text();
+  if (text.length > MAX_VERDICT_BYTES || (await sha256hex(text)) !== request.headers.get("X-Content-Sha256")) {
+    return fail(400, "BAD_BODY", "body does not match its hash");
+  }
+  const verdict = parseVerdict(text);
+  if (!verdict) return fail(400, "BAD_VERDICT", "malformed verdict");
+
+  const previous = row.report_json ? (JSON.parse(row.report_json) as Report) : { issues: [], entries: 0, unpacked: 0, folders: [] };
+  const report: Report = { ...previous, issues: verdict.issues, stats: verdict.stats, tree: verdict.tree };
+
+  if (verdict.ok) {
+    const missing = await checkOutputs(env, row, verdict);
+    if (missing) return fail(409, "OUTPUTS", missing);
+    report.outputs = { manifest: verdict.manifest, vpk: verdict.vpk, icon: verdict.icon!, banner: verdict.banner!, shots: verdict.shots, web: verdict.web };
+    // A VPK by link: now its Title ID and sha256 are known.
+    if (verdict.vpk) report.issues.push(...(await sameTitle(env, row.slug, verdict.vpk.tid)));
+    const patchSha = verdict.vpk ? verdict.vpk.sha256 : row.patch_sha256;
+    await env.DB.prepare(
+      `UPDATE submissions SET status = 'review', report_json = ?, patch_sha256 = ?, expires_at = NULL,
+              updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ? AND status = 'validating'`,
+    ).bind(JSON.stringify(report), patchSha, row.id).run();
+    const checked = { ...row, status: "review", report_json: JSON.stringify(report), patch_sha256: patchSha };
+    ctx.waitUntil(notifyModerator(env, out, checked, new URL(request.url).origin));
+    return json({ status: "review" });
+  }
+
+  await env.DB.prepare(
+    `UPDATE submissions SET status = 'failed', report_json = ?, email = NULL, expires_at = NULL,
+            updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ? AND status = 'validating'`,
+  ).bind(JSON.stringify(report), row.id).run();
+  ctx.waitUntil(removeIncoming(env.FILES, row.id));
+  const first = verdict.issues.find((i) => i.level === "error")?.message ?? "Перевірка не пройшла.";
+  ctx.waitUntil(notifyFailure(env, out, failureOf(row, first)));
+  if (row.email) {
+    const link = `${new URL(request.url).origin}/my`;
+    ctx.waitUntil(out.sendEmail(row.email, `Заявка #${row.id} не пройшла перевірку — PS Vita UA Hub`, failedLetter(row.id, link)));
+  }
+  return json({ status: "failed" });
+}
+
+// A VPK installs over whatever has its Title ID: the moderator should know when that is a program
+// the catalog already has.
+async function sameTitle(env: Env, slug: string, tid: string): Promise<Issue[]> {
+  const { results } = await env.DB.prepare(
+    "SELECT slug FROM translations WHERE vpk_title_id = ? AND slug != ? UNION SELECT slug FROM variants WHERE title_id = ? AND slug != ?",
+  ).bind(tid, slug, tid, slug).all<{ slug: string }>();
+  return results.length === 0
+    ? []
+    : [{ level: "warning", code: "VPK_TID_TAKEN", message: `Title ID ${tid} уже є в каталозі (${results.map((r) => r.slug).join(", ")}): VPK встановиться поверх.` }];
+}
+
+// The package's games are the form's, and every file it names is in R2 with the size and hash the
+// manifest gives; so are the pictures. Publishing later only copies them. A VPK by link: of the
+// size the link had; nothing of it in R2.
+async function checkOutputs(env: Env, row: SubmissionRow, verdict: Verdict): Promise<string | null> {
+  const expected: { name: string; size: number; sha256: string }[] = [];
+  if (row.format === "vpk") {
+    if (!verdict.vpk || verdict.manifest) return "a VPK has no package";
+    if (verdict.vpk.size !== row.patch_size) return "the VPK's size differs from the link's";
+  } else {
+    if (!verdict.manifest || verdict.vpk) return "no manifest";
+    const declared = (JSON.parse(row.variants_json) as SubmissionVariant[]).map((v) => `${v.tid} ${v.app_ver}`).sort().join();
+    if (verdict.manifest.variants.map((v) => `${v.tid} ${v.app_ver}`).sort().join() !== declared) return "games differ from the form";
+    for (const v of verdict.manifest.variants) {
+      for (const f of v.files) expected.push({ name: `f/${entryName(v, f)}`, size: f.size, sha256: f.sha256 });
+    }
+  }
+  if (!verdict.icon || !verdict.banner) return "pictures missing";
+  if (verdict.shots.length !== declaredShots(row).length) return "screenshots differ from the form";
+  if (Boolean(verdict.web) !== Boolean(row.web_size)) return "website picture differs from the form";
+  expected.push(
+    { name: "icon.png", ...verdict.icon },
+    { name: "banner.jpg", ...verdict.banner },
+    ...verdict.shots.map((s, i) => ({ name: `shot${i + 1}.jpg`, ...s })),
+    ...(verdict.web ? [{ name: `web.${verdict.web.type}`, size: verdict.web.size, sha256: verdict.web.sha256 }] : []),
+  );
+  for (const file of expected) {
+    const head = await env.FILES.head(outKey(row.id, file.name));
+    const stored = head?.checksums.sha256 ? hex(head.checksums.sha256) : null;
+    if (!head || head.size !== file.size || stored !== file.sha256) return `${file.name} missing or different`;
+  }
+  return null;
+}
+
+function parseVerdict(text: string): Verdict | null {
+  let raw: Record<string, unknown>;
+  try {
+    raw = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  const file = (v: unknown) => {
+    const f = v as { size?: unknown; sha256?: unknown } | null;
+    return f && Number.isSafeInteger(f.size) && typeof f.sha256 === "string" && /^[0-9a-f]{64}$/.test(f.sha256)
+      ? { size: f.size as number, sha256: f.sha256 }
+      : null;
+  };
+  if (typeof raw.ok !== "boolean" || !Array.isArray(raw.issues) || typeof raw.tree !== "string") return null;
+  const issues: Issue[] = raw.issues.slice(0, 200).map((i) => {
+    const issue = i as Record<string, unknown>;
+    return {
+      level: issue.level === "error" ? "error" : "warning",
+      code: String(issue.code ?? "").slice(0, 40),
+      message: String(issue.message ?? "").slice(0, 500),
+    };
+  });
+  // The manifest the Action checked, checked again here: the catalog rows come from it.
+  let manifest: Manifest | null = null;
+  if (raw.manifest !== null && raw.manifest !== undefined) {
+    const parsed = parseManifest(JSON.stringify(raw.manifest));
+    if (!parsed.manifest) return null;
+    manifest = parsed.manifest;
+  }
+  let vpk: Verdict["vpk"] = null;
+  if (raw.vpk !== null && raw.vpk !== undefined) {
+    const v = raw.vpk as { tid?: unknown; title?: unknown };
+    const f = file(raw.vpk);
+    if (!f || typeof v.tid !== "string" || !/^[A-Z]{4}\d{5}$/.test(v.tid)) return null;
+    vpk = { tid: v.tid, title: typeof v.title === "string" ? v.title.slice(0, 128) : "", ...f };
+  }
+  const shots = (Array.isArray(raw.shots) ? raw.shots : []).slice(0, MAX_SHOTS).map(file);
+  if (shots.some((s) => s === null)) return null;
+  const s = (raw.stats ?? {}) as Record<string, unknown>;
+  const n = (v: unknown) => (Number.isSafeInteger(v) ? (v as number) : 0);
+  return {
+    ok: raw.ok,
+    issues,
+    stats: { entries: n(s.entries), unpacked: n(s.unpacked), deltas: n(s.deltas), newFiles: n(s.newFiles), resultSize: n(s.resultSize) },
+    tree: raw.tree.slice(0, 4000),
+    manifest,
+    vpk,
+    icon: file(raw.icon),
+    banner: file(raw.banner),
+    shots: shots as FileRef[],
+    web: (() => {
+      const w = raw.web as { type?: unknown } | null | undefined;
+      const f = file(w);
+      return f && (w?.type === "jpg" || w?.type === "png") ? { ...f, type: w.type } : null;
+    })(),
+  };
+}
+
+function failedLetter(id: string, link: string): string {
+  return [
+    `Заявка #${id} не пройшла автоматичну перевірку, тож її не опубліковано.`,
+    "",
+    `Що саме не так, видно в «Моїх заявках» у браузері, з якого ви її надсилали: ${link}`,
+    "або за посиланням з попереднього листа.",
+    "",
+    "Виправте переклад і надішліть заявку ще раз. Якщо незрозуміло, що не так, просто відповідайте на цей лист.",
+    "",
+    "PS Vita UA Hub — українські переклади ігор",
+  ].join("\n");
+}
+
+function hex(buffer: ArrayBuffer): string {
+  return [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function sha256hex(text: string): Promise<string> {
+  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+}

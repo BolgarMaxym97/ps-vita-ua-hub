@@ -37,6 +37,13 @@ static void first_author(const char *authors, char *out, size_t cap) {
 }
 
 static void game_meta(const Entry *e, char *out, size_t cap) {
+  if (e->item->vpk) {
+    char dl[24], ver[16];
+    sz(e->item->vpk_size, dl);
+    fmt_version(e->item->version, ver, sizeof ver);
+    snprintf(out, cap, "%s · програма %s · завантаження %s", e->item->vpk_tid, ver, dl);
+    return;
+  }
   const CatVariant *v = e->variant ? e->variant : e->want;
   char dl[24], disk[24];
   sz(variant_download(v), dl);
@@ -66,7 +73,7 @@ static void row_label(const Entry *e, char *out, size_t cap) {
   char v[16];
   if (e->state == GS_INSTALLED && e->inst) {
     fmt_version(e->inst->version, v, sizeof v);
-    snprintf(out, cap, "Встановлено · переклад %s", v);
+    snprintf(out, cap, "Встановлено · %s %s", e->item->vpk ? "програма" : "переклад", v);
   } else {
     snprintf(out, cap, "%s", state_label(e->state));
   }
@@ -423,13 +430,14 @@ static void scr_catalog(void) {
     w_chip(ix, cy, state_label(e->state), state_ink(e->state), 13, W_BOLD, 10, 4);
     gfx_text_wrap(ix, cy + 34, iw, 2, 33, W_XBOLD, 30, C_TEXT, e->item->title);
     const CatVariant *v = e->variant ? e->variant : e->want;
-    snprintf(meta, sizeof meta, "%s · %s · гра %s", v ? v->tid : "", v ? region_name(v->region) : "", e->game ? e->game->app_ver : v ? v->app_ver : "");
+    if (e->item->vpk) snprintf(meta, sizeof meta, "%s · програма для PS Vita", e->item->vpk_tid);
+    else snprintf(meta, sizeof meta, "%s · %s · гра %s", v ? v->tid : "", v ? region_name(v->region) : "", e->game ? e->game->app_ver : v ? v->app_ver : "");
     gfx_text_fit(ix, my + 150 - gfx_line_h(14), iw, W_REG, 14, C_MUTED, meta);
 
     float gy = my + 166, cw = (mw - 20) / 3;
     char a[96], b[24], c[96];
     translated_summary(e->item, a, sizeof a);
-    sz(variant_download(v), b);
+    sz(e->item->vpk ? e->item->vpk_size : variant_download(v), b);
     first_author(e->item->authors, c, sizeof c);
     const char *heads[3] = {"Перекладено", "Завантаження", "Автори"}, *vals[3] = {a, b, c};
     for (int k = 0; k < 3; k++) {
@@ -549,6 +557,7 @@ static int pick_sel;
 static int other_version(const Entry *e) { return e->game && !e->variant && e->want; }
 
 static const char *action_label(const Entry *e) {
+  if (e->item->vpk && e->state == GS_CAN_INSTALL) return "Встановити";
   switch (e->state) {
   case GS_INSTALLED: return "Запустити";
   case GS_UNFINISHED: return "Завершити";
@@ -587,7 +596,7 @@ static void main_action(int i) {
   } else if (e->state == GS_OTHER_REGION || e->state == GS_NOT_ON_CONSOLE) { /* look again */
     app_start_load();
     go(SCR_SPLASH);
-  } else if (!app.chk.repatch_in_config) go(SCR_CHECK);
+  } else if (!app.chk.repatch_in_config && !e->item->vpk) go(SCR_CHECK);
   else if (other_version(e)) version_warn = 1;
   else start_install(i);
 }
@@ -747,7 +756,7 @@ static void scr_game(void) {
     gfx_text(lx + 16, cy + 14, W_BOLD, 13, C_MUTED, e->state == GS_OUTDATED ? "Що сталося" : "Чому не можна встановити");
     float ty = cy + 42 + gfx_text_wrap(lx + 16, cy + 42, lw - 32, 5, 22, W_REG, 15, C_TEXT, text);
     gfx_text_wrap(lx + 16, ty + 10, lw - 32, 2, 21, W_SEMI, 14, C_ACCENT_TEXT, "Напишіть нам у t.me/side_quest_ua, яка у вас версія гри.");
-  } else if (!e->game) {
+  } else if (!e->game && !it->vpk) {
     /* exactly which game to look for: title id, region, version */
     NeededGame need[3];
     int nn = view_needed_games(it, need, 3);
@@ -814,7 +823,28 @@ static void scr_game(void) {
   const char *action = NULL;
   Glyph action_glyph = G_CROSS;
   int can_act = 1;
-  if (e->state == GS_CAN_INSTALL || e->state == GS_REINSTALL || e->state == GS_UNFINISHED) {
+  if (it->vpk && (e->state == GS_CAN_INSTALL || e->state == GS_UPDATE)) {
+    int64_t need = 3 * it->vpk_size; /* the download, its unpacked copy, the program (vita.c) */
+    int space_ok = app.chk.free_bytes < 0 || app.chk.free_bytes >= need;
+    char n1[24], n2[24], d[24];
+    sz(need, n1), sz(app.chk.free_bytes, n2), sz(it->vpk_size, d);
+    snprintf(a, sizeof a, "Завантаження %s", d);
+    snprintf(b, sizeof b, "Потрібно %s, вільно %s", n1, n2);
+    w_card(rx, ry, rw, 44 + w_status_row_h("x") + 8 + w_status_row_h(NULL) + 8 + w_status_row_h(b) + 14);
+    gfx_text(rx + 16, ry + 14, W_BOLD, 13, C_MUTED, e->state == GS_UPDATE ? "Оновлення" : "Перед встановленням");
+    float sy = ry + 44;
+    sy += w_status_row(rx + 16, sy, rw - 32, MARK_OK, "Окрема програма", "З’явиться на головному екрані") + 8;
+    sy += w_status_row(rx + 16, sy, rw - 32, MARK_OK, a, NULL) + 8;
+    w_status_row(rx + 16, sy, rw - 32, space_ok ? MARK_OK : MARK_ERR, space_ok ? "Місця досить" : "Не вистачає місця", b);
+    action = e->state == GS_UPDATE ? "Оновити" : "Встановити";
+    can_act = action_ok(e);
+  } else if (it->vpk) { /* installed */
+    w_card(rx, ry, rw, 44 + w_status_row_h(NULL) + 8 + w_status_row_h("x") + 14);
+    gfx_text(rx + 16, ry + 14, W_BOLD, 13, C_MUTED, "Стан");
+    float sy = ry + 44 + w_status_row(rx + 16, ry + 44, rw - 32, MARK_OK, "Програму встановлено", NULL) + 8;
+    w_status_row(rx + 16, sy, rw - 32, MARK_OK, "Видалити", "Утримуйте її значок на головному екрані");
+    action = "Запустити";
+  } else if (e->state == GS_CAN_INSTALL || e->state == GS_REINSTALL || e->state == GS_UNFINISHED) {
     int64_t need = e->variant ? e->variant->space : 0;
     int space_ok = app.chk.free_bytes < 0 || app.chk.free_bytes >= need;
     char n1[24], n2[24];
@@ -882,7 +912,7 @@ static void scr_game(void) {
     action = same ? action_label(sib[0]) : "Вибрати гру";
     can_act = 1;
   }
-  int any_inst = ninst > 0;
+  int any_inst = ninst > 0 && !it->vpk; /* a program is removed in the system's menu */
   float by = FOOTER_Y - 16 - 48;
   if (action) {
     float bx = rx;
@@ -968,7 +998,9 @@ static void scr_progress(void) {
   const CatItem *it = j->item;
   w_game_header(it);
   float lx = 26, lw = SCR_W - 26 - 330 - 22 - 26, rx = SCR_W - 26 - 330, y = 192;
-  const char *chip = rollback ? "Скасовую" : j->kind == JOB_REMOVE ? "Видаляю переклад" : j->kind == JOB_RESUME ? "Завершую" : j->update ? "Оновлюю переклад" : "Встановлюю переклад";
+  int program = it && it->vpk;
+  const char *chip = rollback ? "Скасовую" : j->kind == JOB_REMOVE ? "Видаляю переклад" : j->kind == JOB_RESUME ? "Завершую" : program ? (j->update ? "Оновлюю програму" : "Встановлюю програму")
+                     : j->update ? "Оновлюю переклад" : "Встановлюю переклад";
   w_chip(lx, y, chip, C_ACCENT_TEXT, 13, W_BOLD, 10, 4);
   const Entry *e = cur_entry();
   if (e && e->item == it) {
@@ -985,6 +1017,7 @@ static void scr_progress(void) {
   w_card(lx, cy, lw, 106);
   const char *what = j->stage == STAGE_DOWNLOAD ? "Завантаження…" : j->stage == STAGE_APPLY ? "Застосування перекладу…" : j->stage == STAGE_FINISH ? "Перевірка файлів…" : !v && j->kind == JOB_INSTALL ? "Перевірка файлів гри…" : "Підготовка…";
   if (j->kind == JOB_REMOVE) what = "Повертаю гру як була…";
+  if (program) what = j->stage == STAGE_DOWNLOAD ? "Завантаження…" : j->stage == STAGE_APPLY ? "Розпаковування…" : j->stage == STAGE_FINISH ? "Встановлення в систему…" : "Підготовка…";
   gfx_text(lx + 18, cy + 18, W_BOLD, 16, C_TEXT, what);
   char pct[8];
   snprintf(pct, sizeof pct, "%d%%", (int)(frac * 100));
@@ -996,12 +1029,12 @@ static void scr_progress(void) {
     const char *base = strrchr(path, '/');
     snprintf(left, sizeof left, "Файл %d з %d · %s", j->file + 1, j->nfiles, base ? base + 1 : path);
   }
-  if ((j->stage == STAGE_DOWNLOAD || (j->stage == STAGE_PREPARE && !v)) && j->total) {
+  if ((j->stage == STAGE_DOWNLOAD || (j->stage == STAGE_PREPARE && !v) || (program && j->stage == STAGE_APPLY)) && j->total) {
     char a[24], b[24];
     sz((int64_t)j->done, a), sz((int64_t)j->total, b);
     snprintf(eta, sizeof eta, "%s з %s", a, b);
   }
-  if (j->stage == STAGE_APPLY && j->done > (1 << 20) && j->total) {
+  if (!program && j->stage == STAGE_APPLY && j->done > (1 << 20) && j->total) {
     double el = (now_ms() - j->stage_ms) / 1000.0, rate = j->done / (el > 0.1 ? el : 0.1);
     double rest = (double)(j->total - j->done) / rate;
     for (int i = j->file + 1; v && i < v->nfiles; i++) rest += v->files[i].dst_size / rate;
@@ -1010,16 +1043,24 @@ static void scr_progress(void) {
   gfx_text_fit(lx + 18, cy + 74, lw - 140, W_REG, 13, C_MUTED, left);
   gfx_text_r(lx + lw - 18, cy + 74, W_REG, 13, C_MUTED, eta);
   gfx_text_wrap(lx, cy + 122, lw, 3, 21, W_REG, 14, C_MUTED,
-                "Не вимикайте консоль і не закривайте UA Hub. Якщо вимкнеться живлення, при наступному запуску продовжу з того самого місця.");
+                program ? "Не вимикайте консоль і не закривайте UA Hub, поки програма встановлюється."
+                        : "Не вимикайте консоль і не закривайте UA Hub. Якщо вимкнеться живлення, при наступному запуску продовжу з того самого місця.");
 
   /* steps */
   w_card(rx, y, 330, 186);
   gfx_text(rx + 16, y + 14, W_BOLD, 13, C_MUTED, "Кроки");
   static const char *names[] = {"Перевірка консолі", "Завантаження", "Застосування", "Перевірка файлів"};
+  static const char *program_names[] = {"Перевірка консолі", "Завантаження", "Розпаковування", "Встановлення в систему"};
   for (int s = 0; s < 4; s++) {
     Mark m = s < j->stage ? MARK_OK : s == j->stage ? MARK_NEXT : MARK_TODO;
     char t[64];
-    if (s == 1 && v) {
+    if (s == 1 && (v || program)) {
+      char d[24];
+      sz(program ? it->vpk_size : variant_download(v), d);
+      snprintf(t, sizeof t, "%s · %s", program_names[s], d);
+    } else if (program) {
+      snprintf(t, sizeof t, "%s", program_names[s]);
+    } else if (s == 1 && v) {
       char d[24];
       sz(variant_download(v), d);
       snprintf(t, sizeof t, "%s · %s", names[s], d);
@@ -1027,10 +1068,12 @@ static void scr_progress(void) {
     w_status_row(rx + 16, y + 44 + s * 34, 298, m, t, NULL);
   }
 
-  int cancellable = (j->kind == JOB_INSTALL || j->kind == JOB_RESUME) && !rollback && !j->cancel;
+  int cancellable = (j->kind == JOB_INSTALL || j->kind == JOB_RESUME) && !rollback && !j->cancel && !(program && j->stage == STAGE_FINISH);
   if (cancel_asked && cancellable) {
     gfx_rect_a(0, 0, SCR_W, SCR_H, 0x08090C, 199);
-    const char *text = j->update ? "Переклад лишиться незавершеним: потім його можна завершити або видалити." : "Усе завантажене й записане буде прибрано. Гра залишиться такою, як була.";
+    const char *text = program  ? "Завантажене буде прибрано, програму не буде змінено."
+                       : j->update ? "Переклад лишиться незавершеним: потім його можна завершити або видалити."
+                                   : "Усе завантажене й записане буде прибрано. Гра залишиться такою, як була.";
     float by = w_dialog_begin(G_BANG, C_WARN, j->update ? "Зупинити оновлення?" : "Скасувати встановлення?", text, 0) + 20;
     float bx = w_dialog_x() + 28;
     bx += w_button(bx, by, BTN_PRIMARY, G_CROSS, "Так, скасувати", BTN_CROSS, 0) + 10;
@@ -1061,6 +1104,9 @@ static void scr_done(void) {
     sz(app.freed, freed);
     snprintf(title, sizeof title, "Переклад видалено");
     snprintf(text, sizeof text, "%s знову в оригіналі. Звільнено %s.", it ? it->title : "Гра", freed);
+  } else if (it && it->vpk) {
+    snprintf(title, sizeof title, "%s", it->title);
+    snprintf(text, sizeof text, "Програму встановлено. Її значок тепер на головному екрані.");
   } else {
     snprintf(title, sizeof title, "%s українською", it ? it->title : "Гра");
     snprintf(text, sizeof text, "Переклад встановлено.");
@@ -1074,13 +1120,14 @@ static void scr_done(void) {
   float ty = 250;
   ty += gfx_text_wrap_c(cx, ty, 600, 3, 22, W_REG, 15, C_MUTED, text);
   if (hint[0]) ty += 6 + gfx_text_wrap_c(cx, ty + 6, 600, 3, 22, W_SEMI, 15, C_TEXT, hint);
-  if (!app.removed && !app.chk.repatch_loaded) ty += 6 + gfx_text_wrap_c(cx, ty + 6, 600, 2, 22, W_SEMI, 15, C_WARN, "rePatch ще не працює: перезавантажте консоль перед грою.");
+  if (!app.removed && !app.chk.repatch_loaded && !(it && it->vpk)) ty += 6 + gfx_text_wrap_c(cx, ty + 6, 600, 2, 22, W_SEMI, 15, C_WARN, "rePatch ще не працює: перезавантажте консоль перед грою.");
   int can_launch = !app.removed && e && e->game;
-  float bw = (can_launch ? w_button_w(G_CROSS, "Запустити гру") + 10 : 0) + w_button_w(G_CIRCLE, "До каталогу");
+  const char *launch = it && it->vpk ? "Запустити" : "Запустити гру";
+  float bw = (can_launch ? w_button_w(G_CROSS, launch) + 10 : 0) + w_button_w(G_CIRCLE, "До каталогу");
   float bx = cx - bw / 2, by = ty + 32;
-  if (can_launch) bx += w_button(bx, by, BTN_PRIMARY, G_CROSS, "Запустити гру", BTN_CROSS, 0) + 10;
+  if (can_launch) bx += w_button(bx, by, BTN_PRIMARY, G_CROSS, launch, BTN_CROSS, 0) + 10;
   w_button(bx, by, can_launch ? BTN_SECONDARY : BTN_PRIMARY, can_launch ? G_CIRCLE : G_CROSS, "До каталогу", can_launch ? BTN_CIRCLE : BTN_CROSS, 0);
-  Hint h[] = {HINT(BTN_CROSS, G_CROSS, "Запустити гру"), HINT(BTN_CIRCLE, G_CIRCLE, "До каталогу")};
+  Hint h[] = {HINT(BTN_CROSS, G_CROSS, launch), HINT(BTN_CIRCLE, G_CIRCLE, "До каталогу")};
   Hint h2[] = {HINT(BTN_CROSS, G_CROSS, "До каталогу")};
   if (can_launch) w_footer(h, 2, NULL);
   else w_footer(h2, 1, NULL);
@@ -1142,8 +1189,9 @@ static void scr_error(void) {
       break;
     case ERRK_SPACE:
       title = "Не вистачає місця";
-      sz(j->variant ? j->variant->space : 0, a), sz(app.chk.free_bytes, b);
-      snprintf(text, sizeof text, "Перекладу потрібно %s на картці пам’яті, вільно %s. Видаліть непотрібні ігри чи відео в Керуванні вмістом і спробуйте знову.", a, b);
+      sz(j->item && j->item->vpk ? 3 * j->item->vpk_size : j->variant ? j->variant->space : 0, a), sz(app.chk.free_bytes, b);
+      snprintf(text, sizeof text, "%s потрібно %s на картці пам’яті, вільно %s. Видаліть непотрібні ігри чи відео в Керуванні вмістом і спробуйте знову.",
+               j->item && j->item->vpk ? "Програмі" : "Перекладу", a, b);
       snprintf(extra1, sizeof extra1, "Потрібно\t%s", a);
       snprintf(extra2, sizeof extra2, "Вільно на ux0:\t%s", b);
       break;
@@ -1159,7 +1207,7 @@ static void scr_error(void) {
       snprintf(extra1, sizeof extra1, "Файл\t%s", j->res.detail);
       break;
     default:
-      title = j->kind == JOB_REMOVE ? "Не вдалося видалити переклад" : "Не вдалося встановити переклад";
+      title = j->kind == JOB_REMOVE ? "Не вдалося видалити переклад" : j->item && j->item->vpk ? "Не вдалося встановити програму" : "Не вдалося встановити переклад";
       snprintf(text, sizeof text, "Спробуйте ще раз. Якщо не допоможе, сфотографуйте цей екран і надішліть у " HUB_TELEGRAM ".");
       snprintf(extra1, sizeof extra1, "Деталі\t%s", j->res.detail);
       break;
@@ -1201,7 +1249,7 @@ static void scr_error(void) {
     go(SCR_PROGRESS);
   }
   if (input_pressed(BTN_CIRCLE)) {
-    if (net && !j->update && j->kind == JOB_INSTALL) { /* give up a first install: undo it */
+    if (net && !j->update && j->kind == JOB_INSTALL && !(j->item && j->item->vpk)) { /* give up a first install: undo it */
       rollback = 1;
       app_start_remove(app.cur);
       go(SCR_PROGRESS);
@@ -1393,7 +1441,7 @@ static void on_job_finished(void) {
     app.removed = k == JOB_RESUME && !state_find(&app.st, tid);
     go(SCR_DONE);
   } else if (j->code == INST_CANCELLED) {
-    if (!j->update && k == JOB_INSTALL) { /* undo the first install */
+    if (!j->update && k == JOB_INSTALL && !(item && item->vpk)) { /* undo the first install */
       rollback = 1;
       app_start_remove(app.cur);
       go(SCR_PROGRESS);

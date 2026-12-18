@@ -11,6 +11,11 @@ export default defineConfig(async () => {
           bindings: {
             TEST_MIGRATIONS: migrations,
             CATALOG_CACHE_SECONDS: "0", // every test seeds its own rows and must see them
+            IP_SALT_KEY: "test-salt",
+            VERDICT_HMAC: "test-hmac",
+            TG_WEBHOOK_SECRET: "test-webhook",
+            TG_BOT_TOKEN: "test-bot", // never used: the tests pass their own Outbound
+            ADMIN_TG_ID: "4242",
           },
         },
       }),
