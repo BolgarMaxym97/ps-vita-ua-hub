@@ -8,7 +8,7 @@
 
 [Новини й допомога в Telegram](https://t.me/side_quest_ua) · [English](#english)
 
-<img src="docs/screenshots/game.png" width="720" alt="Сторінка гри Rayman Legends у PS Vita UA Hub: переклад встановлено">
+<img src="docs/screenshots/catalog.png" width="720" alt="Каталог PS Vita UA Hub: Killzone: Mercenary, LittleBigPlanet, Rayman Legends, Rayman Origins">
 
 </div>
 
@@ -24,15 +24,22 @@
 - **Питає, яку гру перекладати,** якщо на консолі кілька ігор, до яких підходить переклад.
 - Пошук, фільтр, скріншоти перекладів, оновлення перекладів і самого хаба.
 
-| Встановлення | Гра українською |
+| Сторінка гри | Кілька ігор на консолі |
 |:---:|:---:|
-| <img src="docs/screenshots/progress.png" width="400" alt="Встановлення перекладу: прогрес і кроки"> | <img src="docs/screenshots/rayman-hall.jpg" width="400" alt="Rayman Legends українською: головна зала"> |
+| <img src="docs/screenshots/game.png" width="400" alt="Сторінка гри LittleBigPlanet: усі перевірки перед встановленням пройдено"> | <img src="docs/screenshots/choose-game.png" width="400" alt="Діалог «Яку гру перекласти?»: чотири видання LittleBigPlanet"> |
+| **Встановлення** | **Готово** |
+| <img src="docs/screenshots/progress.png" width="400" alt="Встановлення перекладу LittleBigPlanet: завантаження, кроки"> | <img src="docs/screenshots/done.png" width="400" alt="LittleBigPlanet українською: переклад встановлено, підказка про мову системи"> |
+| **Rayman Legends українською** | **LittleBigPlanet українською** |
+| <img src="docs/screenshots/rayman-hall.jpg" width="400" alt="Rayman Legends українською: головна зала"> | <img src="docs/screenshots/lbp-story.jpg" width="400" alt="LittleBigPlanet українською: субтитри сюжетного ролика"> |
 
 ## Переклади
 
 | Гра | Що перекладено | Потрібна гра | Автори |
 |---|---|---|---|
-| **Rayman Legends** | Увесь текст, озвучений вступний ролик | `PCSB00360` (Європа), версія 01.01 | Переклад: Art-Kandy. Технічна допомога: Артем 'RippeR' Задорожній. Інтеграція з PS Vita: Max Bolhar, Claude |
+| **Killzone: Mercenary** | Увесь текст: меню, HUD, завдання, субтитри, документи «Розвідки». Озвучення без змін | `PCSF00243`, `PCSF00403` (Європа), `PCSA00107` (США), версія 01.12 | Переклад та інтеграція з PS Vita: Maksym Bolhar, Claude |
+| **LittleBigPlanet** | Увесь текст: меню, навчання, субтитри, діалоги, предмети. Озвучення без змін | `PCSF00021`, `PCSF00516` (Європа), `PCSA00017`, `PCSA00549` (США), версія 01.22 | Переклад та інтеграція з PS Vita: Maksym Bolhar, Claude |
+| **Rayman Legends** | Увесь текст, озвучений вступний ролик | `PCSB00360` (Європа), версія 01.01 | Переклад: Art-Kandy. Технічна допомога: Артем 'RippeR' Задорожній. Інтеграція з PS Vita: Maksym Bolhar, Claude |
+| **Rayman Origins** | Увесь текст. Написи на малюнках і озвучення без змін | `PCSB00079` (Європа), версія 01.00 | Переклад: LordMaska. Шрифт: Даніліум. Узгодження з Rayman Legends: Art Kandy. Редактура: Krapka. Адаптація для PS Vita: Maksym Bolhar, Claude |
 
 У каталог потрапляють лише завершені переклади.
 
@@ -54,6 +61,10 @@
 2. Запусти **PS Vita UA Hub**. Якщо він попросить перезавантажити консоль, погодься.
 3. Вибери гру й натисни «Встановити переклад».
 4. Якщо після встановлення є підказка про мову, вибери в налаштуваннях гри саме її.
+
+<div align="center">
+<img src="docs/screenshots/livearea.png" width="480" alt="PS Vita UA Hub на головному екрані PS Vita">
+</div>
 
 ## Що хаб змінює на консолі
 
