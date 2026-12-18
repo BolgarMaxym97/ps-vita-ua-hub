@@ -11,7 +11,7 @@ export interface PickedFolder {
 }
 
 // What the system leaves in folders on its own: never part of a game or a translation.
-const JUNK = /(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini|\._[^/]*|\.Spotlight-V100|\.Trashes|__MACOSX)(\/|$)/i;
+export const JUNK = /(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini|\._[^/]*|\.Spotlight-V100|\.Trashes|__MACOSX)(\/|$)/i;
 
 export function fromFileList(list: FileList | File[]): PickedFolder | null {
   const files = [...list];

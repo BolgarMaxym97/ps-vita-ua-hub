@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { draftStore } from "../drafts";
 import { linkProblem } from "../../../src/link";
 import {
   captionProblem, checkForm, hintProblem, MAX_CAPTION, MAX_HINT, MAX_PATCH_BYTES, MAX_SHOTS, regionOf, REGIONS,
@@ -12,6 +13,9 @@ import { checkPackageFile, checkPicture, checkWebPicture, mb } from "../checkFil
 import type { ContactReason } from "../components/ContactModal";
 import { bannerRange, makeBanner, makeIcon, makeShot, makeWebImage, type Made } from "../pictures";
 import { Link } from "../router";
+import { translation, readTranslation, type Translation } from "../builder/archive";
+import { catalogPictures } from "../catalogPictures";
+import { plural } from "../plural";
 import { fetchCatalog, regionLabel, type CatalogItem } from "../api";
 import { ApiError, createSubmission, finalizeSubmission, requestOwnerCode, uploadPart, uploadStatus, verifyOwnerCode, type NewSubmission } from "../submissions";
 import { Turnstile } from "../components/Turnstile";
@@ -32,15 +36,17 @@ interface ShotPick {
 }
 
 type GameFolder = Extract<Classified, { kind: "game" }>;
-type RepatchFolder = Extract<Classified, { kind: "repatch" }>;
 
 // One edition of the game the translation fits: the author's rePatch folder and the decrypted game
 // (and its update when it has one).
 interface EditionPick {
   key: string;
-  repatch: RepatchFolder | null;
+  repatch: Translation | null;
+  repatchProblems: string[]; // about the translation picked in the first field
+  reading: boolean; // the translation is being read
+  confirmed: string[]; // new files the author confirmed: the game has no original for them
   games: GameFolder[];
-  problems: string[]; // about the folders picked
+  problems: string[]; // about the game folders picked in the second field
   region: Region | "";
 }
 
@@ -56,7 +62,28 @@ interface Built {
 const EMPTY_META = { title: "", version: "1.0.0", authors: "", authors_url: "", description: "", changelog: "", text_pct: "100", textures_pct: "", hint: "" };
 type MetaFields = typeof EMPTY_META;
 
-const newEdition = (): EditionPick => ({ key: crypto.randomUUID(), repatch: null, games: [], problems: [], region: "" });
+// A draft lives in three records, so typing rewrites only the text, never the package (up to 50 MB).
+interface Draft {
+  meta: MetaFields;
+  voice: boolean;
+  email: string;
+  vpkUrl: string;
+}
+interface DraftPictures {
+  icon: Picture | null;
+  banner: Picture | null;
+  web: Picture | null;
+  shots: ShotPick[];
+}
+const PICTURES = "#pictures";
+const MORE_FIELDS = ["text_pct", "textures_pct", "authors_url", "hint"];
+const PACKAGE = "#package";
+
+function preview(picture: Picture | null) {
+  return picture && { ...picture, url: URL.createObjectURL(picture.blob) };
+}
+
+const newEdition = (): EditionPick => ({ key: crypto.randomUUID(), repatch: null, repatchProblems: [], reading: false, confirmed: [], games: [], problems: [], region: "" });
 
 export function Upload({ api, onContact }: { api: string; onContact: (reason: ContactReason) => void }) {
   const [step, setStep] = useState(1);
@@ -83,7 +110,7 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
   const [catalog, setCatalog] = useState<CatalogItem[] | null>(null);
   const [target, setTarget] = useState(() => new URLSearchParams(location.search).get("update") ?? "");
   const [ownerConfirmed, setOwnerConfirmed] = useState(false);
-  const current = catalog?.find((t) => t.slug === target) ?? null;
+  const current = mode === "update" ? catalog?.find((t) => t.slug === target) ?? null : null;
   // A translation of a game, or a homebrew program by link (a VPK on its author's server). An update
   // stays what the translation is.
   const [chosenFormat, setFormat] = useState<SubmissionFormat>("patch");
@@ -132,7 +159,9 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
 
   // --- folders
 
+  const revision = useRef(0);
   const resetBuild = () => {
+    revision.current++;
     cancelBuild.current?.();
     cancelBuild.current = null;
     setBuilding(null);
@@ -146,17 +175,21 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
     setEditions((old) =>
       old.map((e) => {
         if (e.key !== key) return e;
-        let { repatch, games } = e;
+        let { games } = e;
         const problems: string[] = [];
         for (const c of found) {
-          if (c.kind === "repatch") repatch = c;
+          if (c.kind === "repatch") problems.push("У другому полі виберіть розшифровану гру зі sce_sys/param.sfo.");
           else if (c.kind === "game") games = [...games.filter((g) => g.update !== c.update), c];
           else if (c.kind === "encrypted") {
             problems.push(`«${c.folder.name}»: гра зашифрована. Скопіюйте її з консолі розшифрованою — VitaShell, «Open decrypted» (див. інструкцію).`);
           } else problems.push(`«${c.folder.name}»: ${c.reason}.`);
         }
         const app = games.find((g) => !g.update);
-        return { ...e, repatch, games, problems, region: e.region || (app ? (regionOf(app.sfo.tid) ?? "") : "") };
+        const before = e.games.find((g) => !g.update);
+        // A new game sets the region, unless the author chose one by hand.
+        const auto = !e.region || (before && e.region === regionOf(before.sfo.tid));
+        const region = app && app !== before && auto ? (regionOf(app.sfo.tid) ?? "") : e.region;
+        return { ...e, games, problems, confirmed: [], region };
       }),
     );
     const app = found.find((c): c is GameFolder => c.kind === "game" && !c.update);
@@ -177,16 +210,18 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
   const editionOf = (e: EditionPick) => {
     const app = e.games.find((g) => !g.update) ?? null;
     const patch = e.games.find((g) => g.update) ?? null;
-    const problems = [...e.problems];
+    const problems = [...e.repatchProblems, ...e.problems];
     if (app && patch && app.sfo.tid !== patch.sfo.tid) problems.push(`Гра ${app.sfo.tid}, а оновлення — ${patch.sfo.tid}: це різні ігри.`);
-    if (e.repatch && app && e.repatch.tid !== app.sfo.tid) problems.push(`Тека перекладу для ${e.repatch.tid}, а гра — ${app.sfo.tid}.`);
+    if (e.repatch?.tid && app && e.repatch.tid !== app.sfo.tid) problems.push(`Тека перекладу для ${e.repatch.tid}, а гра — ${app.sfo.tid}.`);
     if (!app && patch) problems.push("Потрібна й тека самої гри, не лише оновлення: файли, яких немає в оновленні, беруться з гри.");
-    return { app, patch, problems, tid: app?.sfo.tid ?? null, appVer: (patch ?? app)?.sfo.appVer ?? null };
+    const paths = [...(e.repatch?.files.keys() ?? [])].sort();
+    const missing = paths.filter(path => !app?.folder.files.has(path) && !patch?.folder.files.has(path));
+    return { paths, missing, app, patch, problems, tid: app?.sfo.tid ?? null, appVer: (patch ?? app)?.sfo.appVer ?? null };
   };
   const tids = editions.map((e) => editionOf(e).tid);
   const duplicate = tids.some((t, i) => t && tids.indexOf(t) !== i);
   const editionsReady =
-    !duplicate && editions.every((e) => e.repatch && e.region && editionOf(e).app && editionOf(e).problems.length === 0 && /^\d\d\.\d\d$/.test(editionOf(e).appVer ?? ""));
+    !duplicate && editions.every((e) => e.repatch && e.region && editionOf(e).app && editionOf(e).missing.every(path => e.confirmed.includes(path)) && editionOf(e).problems.length === 0 && /^\d\d\.\d\d$/.test(editionOf(e).appVer ?? ""));
 
   const build = async () => {
     resetBuild();
@@ -196,7 +231,7 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
         tid: tid!,
         app_ver: appVer!,
         region: e.region as Region,
-        repatch: [...e.repatch!.folder.files].sort(([a], [b]) => (a < b ? -1 : 1)),
+        repatch: [...e.repatch!.files].sort(([a], [b]) => (a < b ? -1 : 1)),
         app: app!.folder.files,
         patch: patch?.folder.files ?? new Map(),
       };
@@ -221,12 +256,26 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
     }
   };
 
+  // Only changes to the inputs trigger a build. Cancelling or failing leaves manual retry available.
+  useEffect(() => {
+    if (step !== 2 || vpk || source !== "folders" || !editionsReady || built || building) return;
+    const timer = setTimeout(() => void build(), 450);
+    return () => clearTimeout(timer);
+  }, [editions, source, vpk, step, editionsReady]);
+
   const pickPackage = async (file: File) => {
     resetBuild();
     setBuilding({ label: "Перевіряємо пакет", done: 0, total: 1 });
-    const check = await checkPackageFile(file);
-    setBuilding(null);
-    setBuilt({ blob: file, sha256: check.sha256, manifest: check.manifest ?? { format: 1, variants: [] }, issues: check.issues, skipped: [] });
+    const id = revision.current;
+    try {
+      const check = await checkPackageFile(file);
+      if (id !== revision.current) return;
+      setBuilt({ blob: file, sha256: check.sha256, manifest: check.manifest ?? { format: 1, variants: [] }, issues: check.issues, skipped: [] });
+    } catch {
+      if (id === revision.current) setBuildError("Не вдалося прочитати ZIP. Виберіть файл ще раз.");
+    } finally {
+      if (id === revision.current) setBuilding(null);
+    }
   };
 
   // --- pictures
@@ -290,7 +339,115 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
   const packageReady = vpk ? vpkUrl.trim() !== "" && !vpkProblem : !!built && built.blob.size > 0 && built.manifest.variants.length > 0;
   const filesReady = packageReady && !!icon && !!banner && shots.every((s) => s.picture) && !hasErrors;
 
+  const [loadingArt, setLoadingArt] = useState(false);
+  const reusePictures = async () => {
+    if (!current) return;
+    setLoadingArt(true);
+    setPictureError(null);
+    try {
+      const [oldIcon, oldBanner, oldWeb, oldShots] = await catalogPictures(api, current);
+      if (oldIcon) setIcon(preview(oldIcon));
+      if (oldBanner) { setBannerSource(null); setBanner(preview(oldBanner)); }
+      setWeb(preview(oldWeb));
+      setShots(oldShots.map(s => ({ ...s, picture: preview(s.picture) })));
+    } catch {
+      setPictureError("Не вдалося перевірити картинки з каталогу. Спробуйте ще раз або виберіть їх вручну.");
+    } finally { setLoadingArt(false); }
+  };
+
+  const draftKey = [mode, current?.slug ?? "", format].join("/");
+  const [saved, setSaved] = useState<Draft | null>(null);
+  const [savingKey, setSavingKey] = useState("");
+  const saving = savingKey === draftKey;
+  const setSaving = (enabled: boolean) => setSavingKey(enabled ? draftKey : "");
+  const [draftMessage, setDraftMessage] = useState("");
+  const draftFailure = () => setDraftMessage("Сховище браузера недоступне або переповнене. Збережіть ZIP на комп’ютері.");
+  useEffect(() => {
+    let active = true;
+    setSaved(null);
+    setSaving(false);
+    setDraftMessage("");
+    draftStore<Draft>(draftKey).then(d => { if (active && d) setSaved(d); }).catch(draftFailure);
+    return () => { active = false; };
+  }, [draftKey]);
+
+  const saveDraft = (key: string, value: unknown, done?: () => void) => {
+    let active = true;
+    setDraftMessage("Зберігаємо…");
+    const timer = setTimeout(() => {
+      draftStore(key, value).then(() => {
+        if (!active) return;
+        done?.();
+        setDraftMessage("Збережено в цьому браузері.");
+      }).catch(draftFailure);
+    }, 300);
+    return () => { active = false; clearTimeout(timer); };
+  };
+  useEffect(() => {
+    if (!saving) return;
+    const draft: Draft = { meta, voice, email: current ? "" : email, vpkUrl };
+    return saveDraft(draftKey, draft, () => setSaved(draft));
+  }, [saving, meta, voice, email, vpkUrl, draftKey]);
+  useEffect(() => {
+    if (!saving || loadingArt) return;
+    const pictures: DraftPictures = { icon, banner, web, shots: shots.filter(s => s.picture) };
+    return saveDraft(draftKey + PICTURES, pictures);
+  }, [saving, loadingArt, icon, banner, web, shots, draftKey]);
+  useEffect(() => {
+    if (!saving || building) return;
+    const ok = !vpk && built && !built.issues.some(i => i.level === "error") ? built.blob : null;
+    return saveDraft(draftKey + PACKAGE, ok);
+  }, [saving, building, built, vpk, draftKey]);
+
+  const restore = async () => {
+    if (!saved) return;
+    resetBuild();
+    setEditions([newEdition()]);
+    setMeta(saved.meta);
+    setVoice(saved.voice);
+    if (!current) setEmail(saved.email);
+    setVpkUrl(saved.vpkUrl);
+    try {
+      const [pictures, pack] = await Promise.all([draftStore<DraftPictures>(draftKey + PICTURES), draftStore<Blob>(draftKey + PACKAGE)]);
+      if (pictures) {
+        setIcon(preview(pictures.icon));
+        setBanner(preview(pictures.banner));
+        setBannerSource(null);
+        setWeb(preview(pictures.web));
+        setShots(pictures.shots.map(s => ({ ...s, picture: preview(s.picture) })));
+      }
+      if (pack) {
+        setSource("package");
+        void pickPackage(new File([pack], "translation.zip", { type: "application/zip" }));
+      }
+    } catch {
+      draftFailure();
+    }
+    setSaving(true);
+  };
+
+  const removeDraft = () => {
+    setSaving(false);
+    void Promise.all([draftKey, draftKey + PICTURES, draftKey + PACKAGE].map(key => draftStore(key, null)))
+      .then(() => { setSaved(null); setDraftMessage(""); })
+      .catch(draftFailure);
+  };
+
+  const clearSelection = () => {
+    resetBuild();
+    setOwnerConfirmed(false);
+    setIcon(null); setBanner(null); setBannerSource(null); setShots([]); setWeb(null);
+    setMeta(EMPTY_META); setEmail(""); setVoice(false); setVpkUrl(""); setErrors([]);
+    setEditions([newEdition()]); setSource("folders"); setSaving(false);
+  };
+
   // --- the form
+
+  // The extra settings fold away, but open by themselves when one of them has an error.
+  const [moreOpen, setMoreOpen] = useState(false);
+  useEffect(() => {
+    if (errors.some((e) => MORE_FIELDS.includes(e.field))) setMoreOpen(true);
+  }, [errors]);
 
   const change = (field: keyof MetaFields, value: string) => {
     setMeta((old) => ({ ...old, [field]: value }));
@@ -363,13 +520,25 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
         ))}
       </ol>
 
+      {(step === 2 || step === 3) && <div className="draft-tools small">
+        {!saving && saved && step === 2 && <button type="button" className="link-button" onClick={() => void restore()} disabled={loadingArt || !!building}>
+          Відновити чернетку · {saved.meta.title || "Без назви"}
+        </button>}
+        {!saving && <button type="button" className="link-button" onClick={() => setSaving(true)}>
+          {saved ? "Замінити чернетку" : "Увімкнути автозбереження"}
+        </button>}
+        {(saving || saved) && <button type="button" className="link-like" onClick={removeDraft}>Видалити чернетку</button>}
+        <span role="status">{draftMessage}</span>
+        <span className="muted">Лише в цьому браузері · поля форми, картинки й готовий пакет. Вихідні теки не зберігаються.</span>
+      </div>}
+
       {step === 1 && (
         <section className="box">
           <div className="segmented mode-switch" aria-label="Що надсилаєте">
-            <button type="button" aria-pressed={mode === "new"} onClick={() => setMode("new")}>
+            <button type="button" aria-pressed={mode === "new"} onClick={() => { if (mode !== "new") clearSelection(); setMode("new"); }}>
               Новий переклад
             </button>
-            <button type="button" aria-pressed={mode === "update"} onClick={() => setMode("update")}>
+            <button type="button" aria-pressed={mode === "update"} onClick={() => { if (mode !== "update") clearSelection(); setMode("update"); }}>
               Оновлення мого перекладу
             </button>
           </div>
@@ -379,6 +548,7 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
                 <select
                   value={target}
                   onChange={(e) => {
+                    clearSelection();
                     setTarget(e.target.value);
                     setOwnerConfirmed(false); // another translation: its owner proves it again
                   }}
@@ -404,7 +574,7 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
           <h2>Що знадобиться</h2>
           <ul className="rules">
             <Rule ok>
-              Ваша тека перекладу, як на консолі: <span className="mono">ux0:rePatch/&lt;Title ID&gt;/…</span> — лише змінені й нові файли гри
+              Тека перекладу або ZIP, як на консолі: <span className="mono">ux0:rePatch/&lt;Title ID&gt;/…</span> — лише змінені й нові файли гри
             </Rule>
             <Rule ok>
               Та сама гра, <b>розшифрована</b>, скопійована з консолі (і її оновлення, якщо переклад зроблено під нього). Гра нікуди не
@@ -475,11 +645,11 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
           ) : (
             <>
               <div className="segmented mode-switch" aria-label="Звідки пакет">
-                <button type="button" aria-pressed={source === "folders"} onClick={() => { setSource("folders"); resetBuild(); }}>
-                  Зібрати з тек
+                <button type="button" aria-pressed={source === "folders"} onClick={() => { if (source !== "folders") { setSource("folders"); resetBuild(); } }}>
+                  Тека або ZIP із rePatch
                 </button>
-                <button type="button" aria-pressed={source === "package"} onClick={() => { setSource("package"); resetBuild(); }}>
-                  Готовий пакет (скрипт)
+                <button type="button" aria-pressed={source === "package"} onClick={() => { if (source !== "package") { setSource("package"); resetBuild(); } }}>
+                  Готовий пакет UA Hub
                 </button>
               </div>
 
@@ -492,6 +662,14 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
                       edition={e}
                       info={editionOf(e)}
                       duplicate={!!editionOf(e).tid && tids.filter((t) => t === editionOf(e).tid).length > 1}
+                      onTranslation={(repatch, repatchProblems, reading) => {
+                        resetBuild();
+                        setEditions(old => old.map(x => x.key === e.key ? { ...x, repatch, repatchProblems, reading, confirmed: [] } : x));
+                      }}
+                      onConfirm={(path, checked) => {
+                        resetBuild();
+                        setEditions(old => old.map(x => x.key === e.key ? { ...x, confirmed: checked ? [...x.confirmed, path] : x.confirmed.filter(p => p !== path) } : x));
+                      }}
                       onFolders={(folders) => void addFolders(e.key, folders)}
                       onRegion={(region) => {
                         resetBuild();
@@ -499,7 +677,7 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
                       }}
                       onClearGames={() => {
                         resetBuild();
-                        setEditions((old) => old.map((x) => (x.key === e.key ? { ...x, games: [], problems: [] } : x)));
+                        setEditions((old) => old.map((x) => (x.key === e.key ? { ...x, games: [], problems: [], confirmed: [], region: "" } : x)));
                       }}
                       onRemove={
                         editions.length > 1
@@ -511,6 +689,7 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
                       }
                     />
                   ))}
+                  <details className="options"><summary>Інші видання гри</summary>
                   {editions.length < 8 && (
                     <button type="button" className="button button--ghost" onClick={() => { resetBuild(); setEditions((old) => [...old, newEdition()]); }}>
                       Додати ще одне видання гри
@@ -519,11 +698,13 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
                   <p className="small muted">
                     Видання — та сама гра іншого регіону (EU, US…) зі своїм Title ID. Переклад для кожного видання робиться з його власних файлів.
                   </p>
-                  <div className="box__actions">
-                    <button type="button" className="button" disabled={!editionsReady || !!building} onClick={() => void build()}>
+                  </details>
+                  <p className="small muted">Пакет збереться автоматично. Гра й вихідний ZIP залишаться на комп’ютері.</p>
+                  {editionsReady && !building && (!built || hasErrors) && <div className="box__actions">
+                    <button type="button" className="button button--ghost" onClick={() => void build()}>
                       {built ? "Зібрати ще раз" : "Зібрати пакет"}
                     </button>
-                  </div>
+                  </div>}
                 </>
               ) : (
                 <>
@@ -548,6 +729,9 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
           )}
 
           <h2>Картинки</h2>
+          {current && <button type="button" className="button button--ghost" disabled={loadingArt} onClick={() => void reusePictures()}>
+            {loadingArt ? "Завантажуємо…" : "Замінити картинки й скріншоти на попередні з каталогу"}
+          </button>}
           <div className="drops">
             <Drop label="Іконка 128×128" accept="image/png,image/jpeg" picked={undefined} onPick={(f) => void pickIcon(f)}>
               {icon ? <img src={icon.url} width={64} height={64} alt="Іконка" className="game-icon" /> : <span className="small muted">Будь-яка квадратна картинка, напр. sce_sys/icon0.png гри</span>}
@@ -637,6 +821,7 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
             </div>
           )}
 
+          {packageReady && (!icon || !banner) && <p className="small">Щоб продовжити, додайте {[!icon && "іконку", !banner && "банер"].filter(Boolean).join(" та ")}.</p>}
           {hasErrors && (
             <p className="small">
               Не розумієте, що не так?{" "}
@@ -646,10 +831,10 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
             </p>
           )}
           <div className="box__actions">
-            <button type="button" className="button button--ghost" onClick={() => setStep(1)}>
+            <button type="button" className="button button--ghost" disabled={loadingArt} onClick={() => setStep(1)}>
               Назад
             </button>
-            <button type="button" className="button" disabled={!filesReady || !!building} onClick={() => setStep(3)}>
+            <button type="button" className="button" disabled={!filesReady || !!building || loadingArt} onClick={() => setStep(3)}>
               Далі
             </button>
           </div>
@@ -670,37 +855,42 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
               <Field label="Автори *" error={errorOf(errors, "authors")}>
                 <input value={meta.authors} maxLength={120} onChange={(e) => change("authors", e.target.value)} />
               </Field>
-              <Field label="Текст, %" error={errorOf(errors, "text_pct")}>
-                <input type="number" min={0} max={100} value={meta.text_pct} onChange={(e) => change("text_pct", e.target.value)} />
-              </Field>
-              <Field label="Текстури, %" error={errorOf(errors, "textures_pct")}>
-                <input type="number" min={0} max={100} value={meta.textures_pct} onChange={(e) => change("textures_pct", e.target.value)} />
-              </Field>
             </div>
-            {!vpk && (
-              <label className="check">
-                <input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} />
-                Є українське озвучення
-              </label>
-            )}
-            <Field label="Посилання на авторів (https)" error={errorOf(errors, "authors_url")}>
-              <input type="url" placeholder="https://t.me/…" value={meta.authors_url} maxLength={200} onChange={(e) => change("authors_url", e.target.value)} />
-            </Field>
             <Field label="Опис *" error={errorOf(errors, "description")}>
               <textarea rows={4} placeholder="Що перекладено, особливості, подяки" maxLength={2000} value={meta.description} onChange={(e) => change("description", e.target.value)} />
             </Field>
             <Field label="Що нового">
               <textarea rows={2} placeholder="Один пункт на рядок" maxLength={2000} value={meta.changelog} onChange={(e) => change("changelog", e.target.value)} />
             </Field>
-            {!vpk && (
-              <Field
-                label="Підказка після встановлення"
-                hint={`Застосунок покаже її на консолі, коли переклад встановиться. До ${MAX_HINT} символів.`}
-                error={errorOf(errors, "hint") ?? (meta.hint.trim() ? (hintProblem(meta.hint.trim()) ?? undefined) : undefined)}
-              >
-                <input value={meta.hint} maxLength={MAX_HINT} placeholder="У налаштуваннях гри виберіть мову English" onChange={(e) => change("hint", e.target.value)} />
+            <details className="options" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
+              <summary>Додаткові налаштування · текст {meta.text_pct || "—"}%, озвучення, посилання та підказка</summary>
+              <div className="form__pair">
+                <Field label="Текст, %" error={errorOf(errors, "text_pct")}>
+                  <input type="number" min={0} max={100} value={meta.text_pct} onChange={(e) => change("text_pct", e.target.value)} />
+                </Field>
+                <Field label="Текстури, %" error={errorOf(errors, "textures_pct")}>
+                  <input type="number" min={0} max={100} value={meta.textures_pct} onChange={(e) => change("textures_pct", e.target.value)} />
+                </Field>
+              </div>
+              {!vpk && (
+                <label className="check">
+                  <input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} />
+                  Є українське озвучення
+                </label>
+              )}
+              <Field label="Посилання на авторів (https)" error={errorOf(errors, "authors_url")}>
+                <input type="url" placeholder="https://t.me/…" value={meta.authors_url} maxLength={200} onChange={(e) => change("authors_url", e.target.value)} />
               </Field>
-            )}
+              {!vpk && (
+                <Field
+                  label="Підказка після встановлення"
+                  hint={`Застосунок покаже її на консолі, коли переклад встановиться. До ${MAX_HINT} символів.`}
+                  error={errorOf(errors, "hint") ?? (meta.hint.trim() ? (hintProblem(meta.hint.trim()) ?? undefined) : undefined)}
+                >
+                  <input value={meta.hint} maxLength={MAX_HINT} placeholder="У налаштуваннях гри виберіть мову English" onChange={(e) => change("hint", e.target.value)} />
+                </Field>
+              )}
+            </details>
             <Field
               label="Email для статусу заявки *"
               hint={
@@ -769,6 +959,7 @@ export function Upload({ api, onContact }: { api: string; onContact: (reason: Co
           ]}
           body={toSend()!}
           onBack={() => setStep(3)}
+          onSuccess={saving || saved ? removeDraft : undefined}
           onOwnerLost={() => {
             setOwnerConfirmed(false);
             setStep(1);
@@ -785,6 +976,8 @@ function EditionCard({
   edition,
   info,
   duplicate,
+  onTranslation,
+  onConfirm,
   onFolders,
   onRegion,
   onClearGames,
@@ -792,13 +985,27 @@ function EditionCard({
 }: {
   index: number;
   edition: EditionPick;
-  info: { app: GameFolder | null; patch: GameFolder | null; problems: string[]; tid: string | null; appVer: string | null };
+  info: { paths: string[]; missing: string[]; app: GameFolder | null; patch: GameFolder | null; problems: string[]; tid: string | null; appVer: string | null };
   duplicate: boolean;
+  onTranslation: (value: Translation | null, errors: string[], reading: boolean) => void;
+  onConfirm: (path: string, checked: boolean) => void;
   onFolders: (folders: PickedFolder[]) => void;
   onRegion: (region: Region) => void;
   onClearGames: () => void;
   onRemove?: () => void;
 }) {
+  const load = useRef(0);
+  const select = async (read: () => Promise<Translation>) => {
+    const id = ++load.current;
+    onTranslation(null, [], true);
+    try {
+      const result = await read();
+      if (load.current === id) onTranslation(result, [], false);
+    } catch (error) {
+      if (load.current === id) onTranslation(null, [error instanceof Error ? error.message : String(error)], false);
+    }
+  };
+  const pickZip = (file: File) => void select(() => readTranslation(file));
   const problems = [...info.problems, ...(duplicate ? [`Видання ${info.tid} вибрано двічі.`] : [])];
   return (
     <fieldset className="edition">
@@ -812,13 +1019,23 @@ function EditionCard({
         )}
       </legend>
       <div className="drops">
-        <FolderDrop label="1. Тека перекладу" hint="ux0:rePatch/<Title ID> з вашими файлами" onFolders={onFolders}>
-          {edition.repatch && (
-            <span className="small">
-              ✓ <span className="mono">{edition.repatch.tid}</span> · {edition.repatch.folder.files.size} файлів
-            </span>
-          )}
-        </FolderDrop>
+        <div className="translation-input">
+          <FolderDrop label="1. Переклад" hint="Перетягніть теку або ZIP із rePatch" onZip={pickZip}
+            onFolders={folders => void select(async () => {
+              if (folders.length !== 1) throw new Error("Виберіть одну теку перекладу.");
+              return translation(folders[0].name, folders[0].files);
+            })}>
+            {edition.reading && <span className="small muted">Читаємо переклад…</span>}
+            {edition.repatch && <span className="small">✓ {edition.repatch.tid || "ID візьмемо з гри"} · {edition.repatch.files.size} {plural(edition.repatch.files.size, "файл", "файли", "файлів")}</span>}
+          </FolderDrop>
+          <label className="button button--ghost button--small">Вибрати ZIP із rePatch
+            <input type="file" className="visually-hidden" accept=".zip,application/zip" onChange={event => {
+              const file = event.target.files?.[0];
+              if (file) pickZip(file);
+              event.target.value = "";
+            }} />
+          </label>
+        </div>
         <FolderDrop label="2. Тека гри (розшифрована)" hint="ux0:app/<Title ID>, і окремо ux0:patch/<Title ID>, якщо є оновлення" multiple onFolders={onFolders}>
           {info.app && (
             <span className="small">
@@ -832,6 +1049,21 @@ function EditionCard({
           )}
         </FolderDrop>
       </div>
+      {edition.repatch && <div className="originals">
+        <strong>{info.app ? "Перевірка оригіналів" : "Що скопіювати з розшифрованої гри"}</strong>
+        <p className="small">Скопіюйте з ux0:app/{edition.repatch.tid || "<Title ID>"} ці файли на тих самих шляхах. Якщо гра оновлена, так само окремо з ux0:patch: його sce_sys і ті з цих файлів, що там є.</p>
+        <details open={!info.app}>
+          <summary>Потрібні шляхи ({info.paths.length + 1})</summary>
+          <pre>{["sce_sys/ (дані гри й картинки)", ...info.paths].join("\n")}</pre>
+        </details>
+        {info.app && info.missing.length > 0 && <>
+          <p>Оригіналів не знайдено. Додайте повнішу теку гри чи оновлення. Позначайте лише створені вами файли, які мають увійти цілком.</p>
+          {info.missing.map(path => <label className="check" key={path}>
+            <input type="checkbox" checked={edition.confirmed.includes(path)} onChange={event => onConfirm(path,event.target.checked)} />
+            {path} — це новий файл
+          </label>)}
+        </>}
+      </div>}
       {info.app && !info.patch && (
         <p className="small muted">
           Без оновлення переклад стане лише на гру v{info.app.sfo.appVer}. Якщо на консолі гра оновлена, додайте й теку оновлення (ux0:patch/{info.app.sfo.tid}).
@@ -841,7 +1073,7 @@ function EditionCard({
         <label>
           <span className="small muted">Регіон </span>
           <select value={edition.region} onChange={(e) => onRegion(e.target.value as Region)}>
-            <option value="">— регіон —</option>
+            <option value="">Виберіть регіон</option>
             {REGIONS.map((r) => (
               <option key={r} value={r}>
                 {regionLabel(r)}
@@ -873,7 +1105,7 @@ function EditionCard({
   );
 }
 
-function FolderDrop({ label, hint, multiple = false, onFolders, children }: { label: string; hint: string; multiple?: boolean; onFolders: (folders: PickedFolder[]) => void; children?: ReactNode }) {
+function FolderDrop({ label, hint, multiple = false, onFolders, onZip, children }: { onZip?: (file: File) => void; label: string; hint: string; multiple?: boolean; onFolders: (folders: PickedFolder[]) => void; children?: ReactNode }) {
   const [over, setOver] = useState(false);
   // <input webkitdirectory> picks one folder at a time; dropping takes several at once.
   const directory = { webkitdirectory: "", directory: "" } as Record<string, string>;
@@ -888,6 +1120,8 @@ function FolderDrop({ label, hint, multiple = false, onFolders, children }: { la
       onDrop={(e) => {
         e.preventDefault();
         setOver(false);
+        const zip = e.dataTransfer.files[0];
+        if (onZip && zip && /\.zip$/i.test(zip.name)) return onZip(zip);
         void fromDrop(e.dataTransfer.items).then((folders) => folders.length > 0 && onFolders(folders));
       }}
     >
@@ -945,6 +1179,13 @@ function PackageReport({ built }: { built: Built }) {
           {mb(built.blob.size)} замість {mb(result)} файлів гри: {files.filter((f) => f.kind === "delta").length} змінених, {files.filter((f) => f.kind === "new").length} нових
         </ReportLine>
       )}
+      {!errors.length && built.blob.size > 0 && <button type="button" className="button button--ghost button--small" onClick={() => {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(built.blob);
+        link.download = "translation.zip";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      }}>Зберегти пакет ZIP</button>}
       {built.manifest.variants.map((v) => (
         <ReportLine key={`${v.tid}${v.app_ver}`} level="info">
           <span className="mono">
@@ -972,6 +1213,7 @@ function Send({
   files,
   body,
   onBack,
+  onSuccess,
   onOwnerLost,
   onContact,
 }: {
@@ -980,6 +1222,7 @@ function Send({
   files: [UploadPart, Blob][]; // in the order they are sent: the small ones first
   body: Omit<NewSubmission, "turnstile" | "agree">;
   onBack: () => void;
+  onSuccess?: () => void;
   onOwnerLost: () => void; // the confirmed code ran out before the update was sent
   onContact: (reason: ContactReason) => void;
 }) {
@@ -1005,6 +1248,7 @@ function Send({
       }
       setSent(total);
       await finalizeSubmission(api, created.id, created.token);
+      onSuccess?.();
       setDone({ id: created.id });
     } catch (e) {
       if (e instanceof ApiError && ["CHECK_FAILED", "BAD_LINK", "LINK_TOO_BIG", "LINK_TOO_SMALL", "KIND_MISMATCH"].includes(e.code)) {

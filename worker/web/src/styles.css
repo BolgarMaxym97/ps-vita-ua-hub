@@ -371,3 +371,28 @@ ul.prose, ol.prose { padding-left: 20px; white-space: normal; }
 .guide-step p { margin: 0; color: var(--text-2); line-height: 1.55; }
 .guide-step ol.prose { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; white-space: normal; line-height: 1.55; }
 .guide-step__n { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 999px; background: var(--blue); color: #fff; font-size: 14px; margin-right: 6px; }
+
+.translation-input, .originals, .options { display: grid; gap: 10px; min-width: 0; }
+.originals { overflow-wrap: anywhere; }
+.originals pre { max-height: 14rem; overflow: auto; white-space: pre-wrap; }
+.options summary, .originals summary { cursor: pointer; font-weight: 600; }
+.options[open] > * + * { margin-top: 12px; }
+.draft-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 16px; }
+.draft-tools .muted { flex-basis: 100%; }
+.translation-input .button:focus-within { outline: 2px solid currentColor; }
+
+@media (forced-colors: none) {
+  .edition__row select, .field select, .regions select {
+    appearance: none;
+    padding-inline: 12px 38px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23c7cbd4' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    cursor: pointer;
+  }
+}
+
+.translators { overflow-wrap: anywhere; }
+.translators .box__actions { flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 12px 20px; }
+.translators section[id] { scroll-margin-top: 16px; }
+.guide-step code { padding: 10px 14px; border-radius: 8px; background: var(--bg); font-size: 14px; }

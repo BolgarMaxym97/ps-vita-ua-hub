@@ -40,15 +40,24 @@ export function Install() {
             на комп'ютер. Посилання завжди веде на останню версію.
           </li>
           <li>
-            На консолі відкрийте <b>VitaShell</b> і натисніть <b>SELECT</b>: увімкнеться FTP, на екрані з'явиться адреса на кшталт{" "}
-            <span className="mono">ftp://192.168.0.10:1337</span>. Або підключіть консоль кабелем USB і в VitaShell натисніть <b>START → USB</b>.
+            Скопіюйте <span className="mono">UAHub.vpk</span> у корінь картки пам’яті одним зі способів:
+            <ul className="prose">
+              <li>
+                <b>Через microSD (SD2Vita).</b> Повністю вимкніть консоль. Вставте microSD у кардридер комп’ютера й скопіюйте файл на картку
+                поза теками. Безпечно витягніть картку, поверніть її в адаптер SD2Vita, вставте адаптер у консоль і ввімкніть її.
+              </li>
+              <li>
+                <b>Через USB.</b> Під’єднайте консоль кабелем. У VitaShell натисніть <b>START</b>, виберіть <b>SELECT button → USB</b>,
+                закрийте меню й натисніть <b>SELECT</b>. Скопіюйте файл на підключений диск і безпечно від’єднайте його.
+              </li>
+              <li>
+                <b>Через FTP.</b> У VitaShell виберіть <b>START → SELECT button → FTP</b>, закрийте меню й натисніть <b>SELECT</b>.
+                Під’єднайтеся за адресою з екрана через FileZilla та скопіюйте файл у <span className="mono">ux0:</span>.
+              </li>
+            </ul>
           </li>
           <li>
-            Скопіюйте <span className="mono">UAHub.vpk</span> у корінь <span className="mono">ux0:</span> (FTP-клієнтом, наприклад FileZilla, або в
-            провідник, якщо підключено USB).
-          </li>
-          <li>
-            У VitaShell відкрийте <span className="mono">ux0:</span>, виберіть <span className="mono">UAHub.vpk</span>, натисніть <b>✕</b> і
+            На консолі відкрийте у <b>VitaShell</b> картку пам’яті (зазвичай <span className="mono">ux0:</span>), виберіть <span className="mono">UAHub.vpk</span>, натисніть <b>✕</b> і
             підтвердьте встановлення. VitaShell попередить про розширені права: це нормально, хабу вони потрібні, щоб поставити rePatch.
           </li>
           <li>На головному екрані з'явиться PS Vita UA Hub. Запустіть його. Якщо він попросить перезавантажити консоль, погодьтеся.</li>

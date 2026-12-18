@@ -6,7 +6,7 @@ export interface Edition {
   tid: string;
   app_ver: string; // of the update when there is one, else of the game: what the console reports
   region: Region;
-  repatch: [string, File][]; // path under rePatch/<TID>/ -> the translated file
+  repatch: [string, File | import("./archive").Packed][]; // path under rePatch/<TID>/ -> the translated file
   app: Map<string, File>; // the decrypted game
   patch: Map<string, File>; // its decrypted update; empty without one
 }

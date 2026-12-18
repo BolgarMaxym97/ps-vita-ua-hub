@@ -7,6 +7,7 @@
 // Files are read piece by piece with FileReaderSync, so a game of several GB never sits in memory.
 
 import { zipSync, type Zippable } from "fflate";
+import { expand } from "./archive";
 import { sniff } from "../../../src/validate/content";
 import { checkPackage, entryName, FORBIDDEN_EXTENSIONS, human, LIMITS, PATH, type Issue, type Manifest, type ManifestFile } from "../../../src/validate/package";
 import { readDirectory } from "../../../src/validate/zip";
@@ -19,7 +20,7 @@ declare class FileReaderSync {
 }
 const reader = new FileReaderSync();
 
-function source(file: File): ByteSource {
+function source(file: Blob): ByteSource {
   return { size: file.size, read: (offset, length) => new Uint8Array(reader.readAsArrayBuffer(file.slice(offset, offset + length))) };
 }
 
@@ -57,6 +58,7 @@ async function build(request: BuildRequest): Promise<BuildResult> {
     0,
   );
   let done = 0;
+  let payloadSize = 0;
   const step = (label: string) => (n: number) => post({ type: "progress", label, done: done + n, total });
 
   for (const edition of request.editions) {
@@ -74,7 +76,10 @@ async function build(request: BuildRequest): Promise<BuildResult> {
       }
       const fromPatch = edition.patch.get(path);
       const original = fromPatch ?? edition.app.get(path);
-      const target = source(translated);
+      if (!original) payloadSize += translated.size;
+      if (payloadSize > LIMITS.unpacked) throw new Error(where + " перевищує ліміт нових файлів. Перевірте оригінал.");
+      if ("data" in translated) step("Розпаковуємо " + path)(0);
+      const target = source("data" in translated ? await expand(translated) : translated);
       const dstSha = xd.sha256(target, step(`Читаємо ${path}`));
       done += translated.size;
 
@@ -97,6 +102,10 @@ async function build(request: BuildRequest): Promise<BuildResult> {
       }
       const delta = xd.encode(orig, target, step(`Рахуємо дельту ${path}`));
       done += original.size;
+      payloadSize += delta.byteLength;
+      if (payloadSize > LIMITS.unpacked || delta.byteLength > request.maxBytes) {
+        throw new Error("Пакет завеликий. Перевірте версію гри та наявність оновлення.");
+      }
       // Back the other way, as the console will: the result must be the author's file to the byte.
       const check = xd.decode(orig, delta, step(`Перевіряємо ${path}`));
       done += original.size;
