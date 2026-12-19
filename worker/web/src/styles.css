@@ -396,3 +396,9 @@ ul.prose, ol.prose { padding-left: 20px; white-space: normal; }
 .translators .box__actions { flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 12px 20px; }
 .translators section[id] { scroll-margin-top: 16px; }
 .guide-step code { padding: 10px 14px; border-radius: 8px; background: var(--bg); font-size: 14px; }
+
+.install-qr { display: flex; align-items: center; gap: 20px; margin: 20px 0 12px; }
+.install-qr img { flex: none; border-radius: 8px; background: #fff; }
+.install-qr h3 { margin: 0 0 6px; }
+.install-qr p { margin: 0; }
+@media (max-width: 560px) { .install-qr { flex-direction: column; align-items: flex-start; } }

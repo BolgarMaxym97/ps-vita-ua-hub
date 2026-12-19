@@ -25,7 +25,7 @@
 - **Ставить і програми з каталогу.** Homebrew-програми українською встановлюються тією ж кнопкою, без VitaShell.
 - Пошук, фільтр, скріншоти перекладів, оновлення перекладів і самого хаба.
 
-Каталог і завантаження перекладів для авторів: [psvita-ua-hub.bolgar-maxym.workers.dev](https://psvita-ua-hub.bolgar-maxym.workers.dev).
+Каталог, інструкція з встановлення й додавання перекладів: [psvita-ua-hub.bolgar-maxym.workers.dev](https://psvita-ua-hub.bolgar-maxym.workers.dev).
 
 | Сторінка гри | Кілька ігор на консолі |
 |:---:|:---:|
@@ -64,6 +64,14 @@
 3. Вибери гру й натисни «Встановити переклад».
 4. Якщо після встановлення є підказка про мову, вибери в налаштуваннях гри саме її.
 
+<img src="docs/qr-uahub.png" width="148" align="right" alt="QR-код із посиланням на UAHub.vpk">
+
+**Без комп'ютера:** QR-код веде на той самий `UAHub.vpk`. VitaShell з QR-сканером завантажить його прямо на
+консоль, телефон просто завантажить файл.
+
+Нові версії хаб пропонує сам, перевстановлювати VPK не треба.
+<br clear="right">
+
 <div align="center">
 <img src="docs/screenshots/livearea.png" width="480" alt="PS Vita UA Hub на головному екрані PS Vita">
 </div>
@@ -90,7 +98,8 @@
 
 ```
 app/      застосунок для консолі: C, VitaSDK, vita2d. core/ не залежить від Vita і тестується на комп'ютері
-worker/   каталог і файли: Cloudflare Worker, D1, R2
+worker/   каталог, файли й сайт: Cloudflare Worker, D1, R2; worker/web — сайт (React), який сам збирає пакет перекладу
+skills/   скіли для ШІ-агентів, які допомагають перекладати ігри
 tools/    підготовка перекладів, картинок і випусків хаба для каталогу
 ```
 
@@ -100,16 +109,20 @@ cd app
 cmake -S . -B build-vita && cmake --build build-vita   # build-vita/uahub.vpk
 make -f Makefile.host test                             # тести ядра, macOS
 
-# сервер
+# сервер і сайт
 cd worker
 npm ci && npm test
+npm run dev:web    # сайт; API — з `npm run dev` поруч
 ```
 
 Як це працює: каталог містить дельти VCDIFF. Хаб читає розшифрований оригінал гри, накладає дельту, звіряє SHA-256
 і кладе готовий файл у `ux0:rePatch`. Формат каталогу описано в [CATALOG.md](worker/docs/CATALOG.md), додавання
 перекладу в [FILLING.md](worker/docs/FILLING.md).
 
-**Маєш готовий переклад?** Напиши в [Telegram](https://t.me/side_quest_ua).
+**Маєш готовий переклад?** Додай його сам на [сайті](https://psvita-ua-hub.bolgar-maxym.workers.dev/upload):
+перетягни теку rePatch (або ZIP) і розшифровану гру, сайт порахує дельти у браузері, перевірить пакет і передасть
+на модерацію. Покроково: [для перекладачів](https://psvita-ua-hub.bolgar-maxym.workers.dev/translators),
+[docs/UPLOAD.md](docs/UPLOAD.md). Питання — у [Telegram](https://t.me/side_quest_ua).
 
 ## Ліцензія й подяки
 
@@ -127,4 +140,7 @@ npm ci && npm test
 It finds your games, sets up the rePatch plugin if it is missing, downloads a small delta and rebuilds the
 translated files from your own copy on the console. Game files are never modified or distributed, and removing a
 translation restores the game. Requires taiHEN with unsafe homebrew enabled. The interface is in Ukrainian.
-Download [`UAHub.vpk`](https://github.com/BolgarMaxym97/ps-vita-ua-hub/releases/latest) and install it with VitaShell.
+Download [`UAHub.vpk`](https://github.com/BolgarMaxym97/ps-vita-ua-hub/releases/latest) and install it with VitaShell;
+the hub updates itself afterwards. Catalog and install guide: [psvita-ua-hub.bolgar-maxym.workers.dev](https://psvita-ua-hub.bolgar-maxym.workers.dev).
+Translators add their work on the site's upload page: the browser computes the deltas from the translation folder and
+the decrypted game, so no game files are uploaded.

@@ -63,6 +63,16 @@ export function Install() {
           <li>На головному екрані з'явиться PS Vita UA Hub. Запустіть його. Якщо він попросить перезавантажити консоль, погодьтеся.</li>
           <li>Виберіть гру й натисніть «Встановити переклад».</li>
         </ol>
+        <div className="install-qr">
+          <img src="/qr-uahub.svg" width={148} height={148} alt="QR-код із посиланням на UAHub.vpk" />
+          <div>
+            <h3>Без комп'ютера</h3>
+            <p className="small">
+              QR-код веде на той самий <span className="mono">UAHub.vpk</span>. Якщо ваша VitaShell уміє сканувати QR-коди, наведіть камеру консолі на
+              екран: файл завантажиться прямо на консоль, далі встановіть його, як у кроці 3. Телефон за цим кодом просто завантажить файл.
+            </p>
+          </div>
+        </div>
         <p className="small muted">
           Нові версії хаб пропонує сам, перевстановлювати VPK вручну не треба. Усі версії:{" "}
           <a href={CONTACTS.releases} target="_blank" rel="noreferrer">
