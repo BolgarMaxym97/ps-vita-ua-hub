@@ -75,16 +75,43 @@ export function Install() {
           </div>
         </div>
         <div className="install-alt">
-          <h3>Через VitaDB Downloader</h3>
+          <h3>Через каталог homebrew</h3>
           <p className="small">
-            Якщо на консолі вже є{" "}
+            Хаб є у{" "}
             <a href="https://vitadb.rinnegatamante.eu/" target="_blank" rel="noreferrer">
               VitaDB Downloader
             </a>
-            , відкрийте його, введіть у пошук <span className="mono">hub</span>, виберіть <b>PS Vita UA Hub</b> і натисніть <b>✕</b>: застосунок
-            завантажиться й встановиться сам.
+            ,{" "}
+            <a href="https://github.com/robin994/NeoVitaDB-Downloader" target="_blank" rel="noreferrer">
+              NeoVitaDB Downloader
+            </a>{" "}
+            і{" "}
+            <a href="https://vitaforge.josephinoo.dev" target="_blank" rel="noreferrer">
+              VitaForge
+            </a>
+            . Якщо один із них уже є на консолі, відкрийте його, введіть у пошук <span className="mono">hub</span>, виберіть <b>PS Vita UA Hub</b> і
+            встановіть: застосунок завантажиться й встановиться сам.
           </p>
-          <img src="/vitadb-downloader.png" width={960} height={544} loading="lazy" alt="PS Vita UA Hub у VitaDB Downloader на PS Vita" />
+          <div className="install-stores">
+            <figure>
+              <a href="/vitadb-downloader.png" target="_blank" rel="noreferrer">
+                <img src="/vitadb-downloader.png" width={960} height={544} loading="lazy" alt="PS Vita UA Hub у VitaDB Downloader на PS Vita" />
+              </a>
+              <figcaption className="small muted">VitaDB Downloader</figcaption>
+            </figure>
+            <figure>
+              <a href="/neovitadb.png" target="_blank" rel="noreferrer">
+                <img src="/neovitadb.png" width={960} height={544} loading="lazy" alt="PS Vita UA Hub у NeoVitaDB Downloader на PS Vita" />
+              </a>
+              <figcaption className="small muted">NeoVitaDB Downloader</figcaption>
+            </figure>
+            <figure>
+              <a href="/vitaforge.png" target="_blank" rel="noreferrer">
+                <img src="/vitaforge.png" width={960} height={544} loading="lazy" alt="PS Vita UA Hub у VitaForge на PS Vita" />
+              </a>
+              <figcaption className="small muted">VitaForge</figcaption>
+            </figure>
+          </div>
         </div>
         <p className="small muted">
           Нові версії хаб пропонує сам, перевстановлювати VPK вручну не треба. Усі версії:{" "}

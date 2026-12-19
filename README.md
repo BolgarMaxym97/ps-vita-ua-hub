@@ -79,11 +79,19 @@
 </table>
 </div>
 
-**Через VitaDB Downloader:** якщо він уже є на консолі, введи в пошук `hub`, вибери **PS Vita UA Hub** і натисни **✕**.
-Застосунок завантажиться й встановиться сам.
+**Через каталог homebrew:** хаб є у [VitaDB Downloader](https://github.com/Rinnegatamante/VitaDB-Downloader),
+[NeoVitaDB Downloader](https://github.com/robin994/NeoVitaDB-Downloader) і [VitaForge](https://github.com/josephinoo/vitaForge).
+Якщо один із них уже є на консолі, введи в пошук `hub`, вибери **PS Vita UA Hub** і встанови. Застосунок
+завантажиться й встановиться сам.
 
 <div align="center">
-<img src="docs/screenshots/vitadb-downloader.png" width="640" alt="PS Vita UA Hub у VitaDB Downloader на PS Vita">
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/vitadb-downloader.png" width="280" alt="PS Vita UA Hub у VitaDB Downloader на PS Vita"><br><sub>VitaDB Downloader</sub></td>
+    <td align="center"><img src="docs/screenshots/neovitadb.png" width="280" alt="PS Vita UA Hub у NeoVitaDB Downloader на PS Vita"><br><sub>NeoVitaDB Downloader</sub></td>
+    <td align="center"><img src="docs/screenshots/vitaforge.png" width="280" alt="PS Vita UA Hub у VitaForge на PS Vita"><br><sub>VitaForge</sub></td>
+  </tr>
+</table>
 </div>
 
 ## Що хаб змінює на консолі
@@ -151,6 +159,6 @@ It finds your games, sets up the rePatch plugin if it is missing, downloads a sm
 translated files from your own copy on the console. Game files are never modified or distributed, and removing a
 translation restores the game. Requires taiHEN with unsafe homebrew enabled. The interface is in Ukrainian.
 Download [`UAHub.vpk`](https://github.com/BolgarMaxym97/ps-vita-ua-hub/releases/latest) and install it with VitaShell,
-or search for `hub` in VitaDB Downloader; the hub updates itself afterwards. Catalog and install guide: [psvita-ua-hub.bolgar-maxym.workers.dev](https://psvita-ua-hub.bolgar-maxym.workers.dev).
+or search for `hub` in VitaDB Downloader, NeoVitaDB Downloader or VitaForge; the hub updates itself afterwards. Catalog and install guide: [psvita-ua-hub.bolgar-maxym.workers.dev](https://psvita-ua-hub.bolgar-maxym.workers.dev).
 Translators add their work on the site's upload page: the browser computes the deltas from the translation folder and
 the decrypted game, so no game files are uploaded.
