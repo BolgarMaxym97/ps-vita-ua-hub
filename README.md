@@ -8,7 +8,7 @@
 
 [Новини й допомога в Telegram](https://t.me/side_quest_ua) · [English](#english)
 
-<img src="docs/screenshots/catalog.png" width="720" alt="Каталог PS Vita UA Hub: Killzone: Mercenary, LittleBigPlanet, Rayman Legends, Rayman Origins">
+<img src="docs/screenshots/catalog.png" width="720" alt="Каталог PS Vita UA Hub: Hotline Miami, Hotline Miami 2: Wrong Number, Killzone: Mercenary, LittleBigPlanet, Rayman Legends">
 
 </div>
 
