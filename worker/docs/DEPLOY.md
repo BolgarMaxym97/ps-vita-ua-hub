@@ -55,6 +55,8 @@ curl -s https://psvita-ua-hub.<акаунт>.workers.dev/v1/catalog | head -c 20
 
 ## Сайт і завантаження перекладів (2026-12)
 
+Розгорнуто 2026-12-19: секрети, міграції 0003–0004, обкладинки, реліз v1.0.0 (`hub_releases` 1.0.0 опубліковано), деплой 3DS.
+
 Сайт (`worker/web`) збирається під час `wrangler deploy` (`build` у `wrangler.jsonc`) і роздається
 тим самим Worker. Все нижче робиш ти: прод я не чіпаю. Порядок важливий: спершу секрети й
 міграція, потім деплой.
@@ -99,7 +101,7 @@ curl -s https://psvita-ua-hub.<акаунт>.workers.dev/v1/catalog | head -c 20
    перевіряєш на консолі через `tools/apply-vita-package.py package.zip <гра> --patch <оновлення>`.
 6. **Прибирання R2** (запасний варіант до щогодинного Cron):
    ```bash
-   npx wrangler r2 bucket lifecycle add psvita-ua-hub-files incoming-cleanup --prefix incoming/ --expire-days 14
+   npx wrangler r2 bucket lifecycle add psvita-ua-hub-files incoming-cleanup incoming/ --expire-days 14 --force
    ```
 7. **Міграції й деплой:**
    ```bash
