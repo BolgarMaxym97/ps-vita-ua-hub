@@ -20,7 +20,7 @@ import { handleTelegram } from "./telegram";
 // POST /v1/owners/code, /v1/owners/verify - the owner's email confirms an update - owner.ts
 // GET|POST /v1/feedback - the feedback form: to the moderator's Telegram and the translation's owner - feedback.ts
 // POST /v1/tg/webhook, GET /v1/mod/<id>/<file> - moderation in Telegram - telegram.ts
-// GET|HEAD /dl/UAHub.vpk - 302 to the app's VPK in the latest GitHub release - download.ts
+// GET|HEAD /dl/UAHub.vpk - 302 to the app's VPK in the latest GitHub release (over http: the file) - download.ts
 // GET|HEAD /, /t/*, /install, ... - the website's index.html with each page's title, description and text
 //          for search engines and link previews; GET /robots.txt, /sitemap.xml - seo.ts
 // anything else: the website's files (wrangler.jsonc "assets"), which never reach this code
@@ -53,7 +53,7 @@ export default {
       const response = await handleTelegram(request, env, outbound(env));
       if (response) return response;
     }
-    if (pathname === `/dl/${VPK_NAME}`) return only(request, ["GET", "HEAD"]) ?? serveLatestVpk();
+    if (pathname === `/dl/${VPK_NAME}`) return only(request, ["GET", "HEAD"]) ?? serveLatestVpk(fetch, request);
     if (pathname === "/robots.txt") return only(request, ["GET", "HEAD"]) ?? robots(request);
     if (pathname === "/sitemap.xml") return only(request, ["GET", "HEAD"]) ?? sitemap(request, env);
     if (isPage(pathname)) return only(request, ["GET", "HEAD"]) ?? servePage(request, env);

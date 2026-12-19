@@ -40,12 +40,30 @@ export async function latestVpkUrl(fetcher: typeof fetch = fetch, now = Date.now
   return cached.url;
 }
 
-export async function serveLatestVpk(fetcher: typeof fetch = fetch): Promise<Response> {
+// Over plain http the file itself comes back, not a redirect: VitaShell's QR download (and the
+// console's own browser) uses the system's HTTP client, whose TLS and root certificates are too old
+// for github.com and workers.dev. The Worker fetches the release over HTTPS on its behalf; the
+// VPK is public and signed by nobody, so http hides nothing - and the app checks its own updates.
+export async function serveLatestVpk(fetcher: typeof fetch = fetch, request?: Request): Promise<Response> {
   let url: string | null = null;
   try {
     url = await latestVpkUrl(fetcher);
   } catch {
     url = cached?.url ?? null;
+  }
+  if (url && request && new URL(request.url).protocol === "http:") {
+    const file = await fetcher(url, { headers: { "User-Agent": "psvita-ua-hub-worker" }, cf: { cacheEverything: true, cacheTtl: 3600 } });
+    if (file.ok && file.body) {
+      const headers = new Headers({
+        "Content-Type": "application/octet-stream",
+        // VitaShell names the download after this and installs it as a VPK; "inline" would open a browser
+        "Content-Disposition": `attachment; filename=${VPK_NAME}`,
+        "Cache-Control": "no-store",
+      });
+      const length = file.headers.get("Content-Length");
+      if (length) headers.set("Content-Length", length); // VitaShell sizes its progress bar from it
+      return new Response(request.method === "HEAD" ? null : file.body, { status: 200, headers });
+    }
   }
   // Without a version, the release page still lets a person download it by hand.
   return new Response(null, {

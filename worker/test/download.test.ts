@@ -47,6 +47,28 @@ describe("latest VPK", () => {
     expect(response.headers.get("Location")).toBe(`${REPO}/releases/latest`);
   });
 
+  it("sends the file itself over plain http, for VitaShell's QR download", async () => {
+    const calls: string[] = [];
+    const fetcher = (async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      if (String(input).endsWith("/releases/latest")) return new Response(null, { status: 302, headers: { Location: `${REPO}/releases/tag/v1.2.1` } });
+      return new Response("VPKBYTES", { headers: { "Content-Length": "8" } });
+    }) as typeof fetch;
+    const response = await serveLatestVpk(fetcher, new Request("http://hub.example/dl/UAHub.vpk"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Disposition")).toBe("attachment; filename=UAHub.vpk");
+    expect(response.headers.get("Content-Length")).toBe("8");
+    expect(await response.text()).toBe("VPKBYTES");
+    expect(calls[1]).toBe(`${REPO}/releases/download/v1.2.1/UAHub.vpk`);
+
+    const head = await serveLatestVpk(fetcher, new Request("http://hub.example/dl/UAHub.vpk", { method: "HEAD" }));
+    expect(head.status).toBe(200);
+    expect(head.body).toBeNull();
+
+    const https = await serveLatestVpk(fetcher, new Request("https://hub.example/dl/UAHub.vpk"));
+    expect(https.status).toBe(302);
+  });
+
   it("answers only GET and HEAD at /dl/UAHub.vpk", async () => {
     const response = await SELF.fetch("https://hub.example/dl/UAHub.vpk", { method: "POST" });
     expect(response.status).toBe(405);
