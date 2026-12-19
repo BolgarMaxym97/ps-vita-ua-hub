@@ -64,16 +64,16 @@
 3. Вибери гру й натисни «Встановити переклад».
 4. Якщо після встановлення є підказка про мову, вибери в налаштуваннях гри саме її.
 
-<img src="docs/qr-uahub.png" width="148" align="right" alt="QR-код із посиланням на UAHub.vpk">
-
-**Без комп'ютера:** QR-код веде на той самий `UAHub.vpk`. VitaShell з QR-сканером завантажить його прямо на
-консоль, телефон просто завантажить файл.
-
-Нові версії хаб пропонує сам, перевстановлювати VPK не треба.
-<br clear="right">
+**Без комп'ютера:** QR-код нижче веде на той самий `UAHub.vpk`. VitaShell з QR-сканером завантажить його прямо на
+консоль, телефон просто завантажить файл. Нові версії хаб пропонує сам, перевстановлювати VPK не треба.
 
 <div align="center">
-<img src="docs/screenshots/livearea.png" width="480" alt="PS Vita UA Hub на головному екрані PS Vita">
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/livearea.png" width="440" alt="PS Vita UA Hub на головному екрані PS Vita"></td>
+    <td align="center"><img src="docs/qr-uahub.png" width="160" alt="QR-код із посиланням на UAHub.vpk"><br><sub>UAHub.vpk</sub></td>
+  </tr>
+</table>
 </div>
 
 ## Що хаб змінює на консолі
