@@ -77,6 +77,13 @@
 </table>
 </div>
 
+**Через VitaDB Downloader:** якщо він уже є на консолі, введи в пошук `hub`, вибери **PS Vita UA Hub** і натисни **✕**.
+Застосунок завантажиться й встановиться сам.
+
+<div align="center">
+<img src="docs/screenshots/vitadb-downloader.png" width="640" alt="PS Vita UA Hub у VitaDB Downloader на PS Vita">
+</div>
+
 ## Що хаб змінює на консолі
 
 | Де | Що |
@@ -141,7 +148,7 @@ npm run dev:web    # сайт; API — з `npm run dev` поруч
 It finds your games, sets up the rePatch plugin if it is missing, downloads a small delta and rebuilds the
 translated files from your own copy on the console. Game files are never modified or distributed, and removing a
 translation restores the game. Requires taiHEN with unsafe homebrew enabled. The interface is in Ukrainian.
-Download [`UAHub.vpk`](https://github.com/BolgarMaxym97/ps-vita-ua-hub/releases/latest) and install it with VitaShell;
-the hub updates itself afterwards. Catalog and install guide: [psvita-ua-hub.bolgar-maxym.workers.dev](https://psvita-ua-hub.bolgar-maxym.workers.dev).
+Download [`UAHub.vpk`](https://github.com/BolgarMaxym97/ps-vita-ua-hub/releases/latest) and install it with VitaShell,
+or search for `hub` in VitaDB Downloader; the hub updates itself afterwards. Catalog and install guide: [psvita-ua-hub.bolgar-maxym.workers.dev](https://psvita-ua-hub.bolgar-maxym.workers.dev).
 Translators add their work on the site's upload page: the browser computes the deltas from the translation folder and
 the decrypted game, so no game files are uploaded.

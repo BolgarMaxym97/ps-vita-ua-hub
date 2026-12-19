@@ -74,6 +74,18 @@ export function Install() {
             </p>
           </div>
         </div>
+        <div className="install-alt">
+          <h3>Через VitaDB Downloader</h3>
+          <p className="small">
+            Якщо на консолі вже є{" "}
+            <a href="https://vitadb.rinnegatamante.eu/" target="_blank" rel="noreferrer">
+              VitaDB Downloader
+            </a>
+            , відкрийте його, введіть у пошук <span className="mono">hub</span>, виберіть <b>PS Vita UA Hub</b> і натисніть <b>✕</b>: застосунок
+            завантажиться й встановиться сам.
+          </p>
+          <img src="/vitadb-downloader.png" width={960} height={544} loading="lazy" alt="PS Vita UA Hub у VitaDB Downloader на PS Vita" />
+        </div>
         <p className="small muted">
           Нові версії хаб пропонує сам, перевстановлювати VPK вручну не треба. Усі версії:{" "}
           <a href={CONTACTS.releases} target="_blank" rel="noreferrer">

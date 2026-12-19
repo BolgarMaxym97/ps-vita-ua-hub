@@ -402,3 +402,7 @@ ul.prose, ol.prose { padding-left: 20px; white-space: normal; }
 .install-qr h3 { margin: 0 0 6px; }
 .install-qr p { margin: 0; }
 @media (max-width: 560px) { .install-qr { flex-direction: column; align-items: flex-start; } }
+.install-alt { margin: 20px 0 12px; }
+.install-alt h3 { margin: 0 0 6px; }
+.install-alt p { margin: 0 0 12px; }
+.install-alt img { display: block; width: 100%; max-width: 640px; height: auto; border-radius: 8px; }
