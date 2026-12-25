@@ -146,8 +146,8 @@ curl -s https://psvita-ua-hub.<акаунт>.workers.dev/v1/catalog | head -c 20
    curl -s -o /dev/null -w "%{http_code}\n" https://psvita-ua-hub.bolgar-maxym.workers.dev/feed/   # очікуй 200
    curl -s -o /dev/null -w "%{http_code}\n" https://psvita-ua-hub.bolgar-maxym.workers.dev/mcp     # очікуй 200
    ```
-3. **MCP-сервер у npm** — одразу після деплою, бо сторінка `/mcp` уже дає команду встановлення:
-   [docs/MCP.md](../../docs/MCP.md).
+3. **MCP-сервер** викладається разом із сайтом (`worker/web/mcp-file.ts`), тож перед першим деплоєм потрібен
+   `npm ci` у `mcp/`. Подробиці: [docs/MCP.md](../../docs/MCP.md).
 
 Стрічка: [docs/FEED.md](../../docs/FEED.md). Події пишуть тригери на `translations`, тож переклад, доданий руками
 через SQL, теж у неї потрапляє.

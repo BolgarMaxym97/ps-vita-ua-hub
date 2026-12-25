@@ -7,6 +7,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { zipSync } from "fflate";
 import type { Plugin } from "vite";
+import { MCP_COMMAND } from "./src/mcp.ts";
 
 const SKILLS = join(import.meta.dirname, "../../skills");
 const FILE = "downloads/vita-ua-translation-skills.zip";
@@ -28,7 +29,7 @@ Claude Code: скопіюйте теку ukrainian-vita-game-translation у ~/.c
 
 Готовий переклад додавайте в каталог: https://psvita-ua-hub.bolgar-maxym.workers.dev/upload
 або просто з агента, через MCP-сервер:
-claude mcp add ps-vita-ua-hub -- npx -y ps-vita-ua-hub-mcp@latest
+${MCP_COMMAND}
 `;
 
 function files(dir: string): string[] {

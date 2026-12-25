@@ -10,7 +10,7 @@ MCP-сервер для авторів українських перекладі
 Claude Code:
 
 ```bash
-claude mcp add ps-vita-ua-hub -- npx -y ps-vita-ua-hub-mcp@latest
+claude mcp add ps-vita-ua-hub -- node -e "fetch('https://psvita-ua-hub.bolgar-maxym.workers.dev/downloads/ps-vita-ua-hub-mcp.js').then(r=>r.text()).then(eval)"
 ```
 
 Claude Desktop та інші клієнти:
@@ -18,10 +18,15 @@ Claude Desktop та інші клієнти:
 ```json
 {
   "mcpServers": {
-    "ps-vita-ua-hub": { "command": "npx", "args": ["-y", "ps-vita-ua-hub-mcp@latest"] }
+    "ps-vita-ua-hub": {
+      "command": "node",
+      "args": ["-e", "fetch('https://psvita-ua-hub.bolgar-maxym.workers.dev/downloads/ps-vita-ua-hub-mcp.js').then(r=>r.text()).then(eval)"]
+    }
   }
 }
 ```
+
+Команда щоразу бере останню версію із сайту Hub, оновлювати нічого не треба.
 
 Далі просто скажіть агенту: «надішли цей переклад у PS Vita UA Hub».
 

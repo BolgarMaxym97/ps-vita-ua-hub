@@ -1,15 +1,15 @@
 // The package from folders: the author's rePatch/<Title ID> against the decrypted game, built by the
-// same code as on the website (worker/web/src/builder/core.ts). plan() looks at the folders, run()
-// builds. Only param.sfo and the files the translation has too are read from the game.
+// same code as on the website (worker/web/src/builder/core.ts). plan() looks at the folders,
+// run() (run.ts) builds. Only param.sfo and the files the translation has too are read from the game.
 
 import { closeSync, openSync, readSync, statSync } from "node:fs";
 import { lstat, readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { MAX_PATCH_BYTES, regionOf, type Region } from "../../worker/src/submission-form";
+import { regionOf, type Region } from "../../worker/src/submission-form";
 import { TID } from "../../worker/src/validate/package";
 import { readSfo, type SfoInfo } from "../../worker/src/validate/sfo";
-import { build, type InputFile } from "../../worker/web/src/builder/core";
+import type { InputFile } from "../../worker/web/src/builder/core";
 import { JUNK } from "../../worker/web/src/builder/folders";
 import type { BuildResult } from "../../worker/web/src/builder/protocol";
 
@@ -77,28 +77,6 @@ export async function plan(inputs: EditionInput[]): Promise<{ editions: Planned[
   return { editions, problems };
 }
 
-export function run(editions: Planned[], onProgress: Progress): Promise<BuildResult> {
-  const folder = (root: string | null) => ({ get: (path: string) => (root === null ? undefined : fileAt(root, path)) });
-  return build(
-    {
-      maxBytes: MAX_PATCH_BYTES,
-      editions: editions.map((e) => ({
-        tid: e.tid,
-        app_ver: e.app_ver,
-        region: e.region,
-        repatch: e.files.map((path): [string, InputFile] => {
-          const file = fileAt(e.repatch, path);
-          if (!file) throw new Error(`${join(e.repatch, path)}: файл не вдалося прочитати.`);
-          return [path, file];
-        }),
-        app: folder(e.app),
-        patch: folder(e.patch),
-      })),
-    },
-    onProgress,
-  );
-}
-
 async function game(root: string, kind: "app" | "patch", add: (message: string) => void): Promise<{ root: string; sfo: SfoInfo } | null> {
   const file = join(root, "sce_sys/param.sfo");
   let bytes: Uint8Array;
@@ -155,7 +133,7 @@ async function walk(root: string, prefix: string, out: string[]): Promise<void> 
   }
 }
 
-function fileAt(root: string, path: string): InputFile | undefined {
+export function fileAt(root: string, path: string): InputFile | undefined {
   const full = join(root, path);
   const info = statSync(full, { throwIfNoEntry: false });
   if (!info?.isFile()) return undefined;

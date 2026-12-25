@@ -11,7 +11,7 @@ import { BANNER, ICON, makePackage, ORIGINAL, sha, SHOT, text, TRANSLATED } from
 import type { Manifest } from "../../worker/src/validate/package";
 import { loadXdelta, type ByteSource } from "../../worker/web/src/builder/xdelta";
 import { Hub } from "../src/hub";
-import { run } from "../src/package";
+import { run } from "../src/run";
 import { createServer } from "../src/server";
 import { Store } from "../src/store";
 
@@ -246,19 +246,22 @@ describe("a package from folders", () => {
     expect((await check()).text).toContain("NOTHING_CHANGED");
   });
 
-  it("the built file does it in a thread, with progress, over stdio", async () => {
+  it("the built file, run from an address, does it in a thread, with progress, over stdio", async () => {
+    const script = await readFile(join(import.meta.dirname, "../dist/index.cjs"));
     const http = createHttpServer(async (request, response) => {
+      if (request.url === "/mcp.js") return void response.end(script);
       const answer = await fakeFetch(`http://localhost${request.url}`, { method: request.method });
       response.writeHead(answer.status).end(Buffer.from(await answer.arrayBuffer()));
     });
     await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
+    const hub = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
     const stdio = new Client({ name: "test", version: "1" });
     try {
       await stdio.connect(
         new StdioClientTransport({
           command: process.execPath,
-          args: [join(import.meta.dirname, "../dist/index.js")],
-          env: { HUB_URL: `http://127.0.0.1:${(http.address() as AddressInfo).port}`, XDG_CONFIG_HOME: join(dir, "xdg") },
+          args: ["-e", `fetch('${hub}/mcp.js').then(r=>r.text()).then(eval)`],
+          env: { HUB_URL: hub, XDG_CONFIG_HOME: join(dir, "xdg") },
         }),
       );
       const { tools } = await stdio.listTools();
