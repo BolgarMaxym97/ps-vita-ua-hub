@@ -118,6 +118,7 @@
 app/      застосунок для консолі: C, VitaSDK, vita2d. core/ не залежить від Vita і тестується на комп'ютері
 worker/   каталог, файли й сайт: Cloudflare Worker, D1, R2; worker/web — сайт (React), який сам збирає пакет перекладу
 skills/   скіли для ШІ-агентів, які допомагають перекладати ігри
+mcp/      MCP-сервер ps-vita-ua-hub-mcp: надіслати переклад з ШІ-агента
 tools/    підготовка перекладів, картинок і випусків хаба для каталогу
 ```
 
@@ -135,12 +136,13 @@ npm run dev:web    # сайт; API — з `npm run dev` поруч
 
 Як це працює: каталог містить дельти VCDIFF. Хаб читає розшифрований оригінал гри, накладає дельту, звіряє SHA-256
 і кладе готовий файл у `ux0:rePatch`. Формат каталогу описано в [CATALOG.md](worker/docs/CATALOG.md), додавання
-перекладу в [FILLING.md](worker/docs/FILLING.md).
+перекладу в [FILLING.md](worker/docs/FILLING.md). Нові переклади віддаються в
+[RSS і JSON](docs/FEED.md), розробка MCP — у [docs/MCP.md](docs/MCP.md).
 
 **Маєш готовий переклад?** Додай його сам на [сайті](https://psvita-ua-hub.bolgar-maxym.workers.dev/upload):
 перетягни теку rePatch (або ZIP) і розшифровану гру, сайт порахує дельти у браузері, перевірить пакет і передасть
 на модерацію. Покроково: [для перекладачів](https://psvita-ua-hub.bolgar-maxym.workers.dev/translators),
-[docs/UPLOAD.md](docs/UPLOAD.md). Питання — у [Telegram](https://t.me/side_quest_ua).
+[docs/UPLOAD.md](docs/UPLOAD.md). З ШІ-агента — через [MCP-сервер](mcp/README.md). Питання — у [Telegram](https://t.me/side_quest_ua).
 
 ## Ліцензія й подяки
 

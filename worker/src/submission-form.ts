@@ -132,6 +132,10 @@ export function fullVersion(version: string): string {
   return version.split(".").length === 2 ? `${version}.0` : version;
 }
 
+export function isEmail(email: string): boolean {
+  return email.length <= 254 && EMAIL.test(email);
+}
+
 // The catalog's key for a translation: from the game's title, Latin letters and digits only.
 export function slugify(title: string): string {
   return title
@@ -188,7 +192,7 @@ export function checkForm(raw: unknown): { form: SubmissionForm | null; errors: 
   else meta.textures_pct = textures;
 
   const email = clean(body.email).toLowerCase();
-  if (email.length > 254 || !EMAIL.test(email)) add("email", "Вкажіть справжню адресу пошти.");
+  if (!isEmail(email)) add("email", "Вкажіть справжню адресу пошти.");
 
   const format: SubmissionFormat = body.format === "vpk" ? "vpk" : "patch";
   const vpk = format === "vpk";

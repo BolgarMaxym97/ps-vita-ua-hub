@@ -16,6 +16,7 @@ export default defineConfig(async () => {
             TG_WEBHOOK_SECRET: "test-webhook",
             TG_BOT_TOKEN: "test-bot", // never used: the tests pass their own Outbound
             ADMIN_TG_ID: "4242",
+            BACKUP_TG_ID: "5353",
           },
         },
       }),

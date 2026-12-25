@@ -1,6 +1,7 @@
 import { cachedCatalog } from "./catalog";
 import { serveLatestVpk, VPK_NAME } from "./download";
 import { MAX_BODY, parseEvent, type StatsEvent } from "./event";
+import { handleFeed } from "./feed";
 import { handleFeedback, sweepFeedbackSends } from "./feedback";
 import { serveFile } from "./files";
 import { serveVpk } from "./vpk";
@@ -20,6 +21,7 @@ import { handleTelegram } from "./telegram";
 // POST /v1/owners/code, /v1/owners/verify - the owner's email confirms an update - owner.ts
 // GET|POST /v1/feedback - the feedback form: to the moderator's Telegram and the translation's owner - feedback.ts
 // POST /v1/tg/webhook, GET /v1/mod/<id>/<file> - moderation in Telegram - telegram.ts
+// GET|HEAD /feed/ (RSS), /api/v1/updates (JSON) - new translations and versions, for readers and bots - feed.ts
 // GET|HEAD /dl/UAHub.vpk - 302 to the app's VPK in the latest GitHub release (over http: the file) - download.ts
 // GET|HEAD /, /t/*, /install, ... - the website's index.html with each page's title, description and text
 //          for search engines and link previews; GET /robots.txt, /sitemap.xml - seo.ts
@@ -51,6 +53,10 @@ export default {
     }
     if (pathname.startsWith("/v1/tg/") || pathname.startsWith("/v1/mod/")) {
       const response = await handleTelegram(request, env, outbound(env));
+      if (response) return response;
+    }
+    if (pathname === "/feed" || pathname === "/feed/" || pathname.startsWith("/api/")) {
+      const response = await handleFeed(request, env);
       if (response) return response;
     }
     if (pathname === `/dl/${VPK_NAME}`) return only(request, ["GET", "HEAD"]) ?? serveLatestVpk(fetch, request);

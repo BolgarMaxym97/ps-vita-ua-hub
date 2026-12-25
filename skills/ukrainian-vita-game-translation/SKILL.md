@@ -56,6 +56,11 @@ Guerrilla: PSARC, RTTIBin `.core`, латки `.pspatch`). Що з цього з
 
 Сайт: https://psvita-ua-hub.bolgar-maxym.workers.dev/upload, покрокова інструкція: `/translators#upload`.
 
+**З агента — через MCP** (`claude mcp add ps-vita-ua-hub -- npx -y ps-vita-ua-hub-mcp@latest`): `check_submission` з
+`editions` (теки `rePatch/<TITLE_ID>`, `app`, `patch`) сам збирає й перевіряє пакет, `submit` надсилає заявку. Картинки
+готуєш ти (`tools/make-pictures.py` у репозиторії хабу або Pillow): іконка 128×128 PNG, банер 960×150 JPEG, скріншоти
+960×544 JPEG. Права на переклад, пошту й код з листа називає людина; не вигадуй і не заходь у пошту. Без MCP — через сайт:
+
 1. Готова тека `rePatch/<TITLE_ID>` (лише змінені й нові файли, як для консолі) і **розшифрована** гра на комп'ютері:
    `app/<TITLE_ID>` і, якщо переклад зроблено під оновлення, `patch/<TITLE_ID>`.
 2. На сторінці «Додати переклад» перетягнути обидві теки. Сайт порахує дельти в браузері (гра нікуди не

@@ -27,6 +27,8 @@ Claude Code: скопіюйте теку ukrainian-vita-game-translation у ~/.c
 (AGENTS.md, rules тощо) або просто вставте їх у контекст.
 
 Готовий переклад додавайте в каталог: https://psvita-ua-hub.bolgar-maxym.workers.dev/upload
+або просто з агента, через MCP-сервер:
+claude mcp add ps-vita-ua-hub -- npx -y ps-vita-ua-hub-mcp@latest
 `;
 
 function files(dir: string): string[] {

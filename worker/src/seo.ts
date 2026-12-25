@@ -37,7 +37,7 @@ interface Page {
 }
 
 // The routes worker/web/src/App.tsx knows; wrangler.jsonc "run_worker_first" sends them here.
-const PAGES = new Set(["/", "/install", "/translators", "/upload", "/support", "/my", "/feedback"]);
+const PAGES = new Set(["/", "/install", "/translators", "/mcp", "/upload", "/support", "/my", "/feedback"]);
 
 export function isPage(pathname: string): boolean {
   return (
@@ -117,6 +117,7 @@ export async function sitemap(request: Request, env: Env): Promise<Response> {
     ["/", newest],
     ["/install", undefined],
     ["/translators", undefined],
+    ["/mcp", undefined],
     ["/upload", undefined],
     ["/support", undefined],
     ["/feedback", undefined],
@@ -159,6 +160,11 @@ function describe(path: string, list: Item[]): Page {
         "Як додати або оновити переклад гри для PS Vita з теки rePatch, ZIP чи готового пакета UA Hub. Збереження чернетки, поширені помилки та скіли для ШІ-агентів.",
         "Перекладачам",
         "Покрокова інструкція, як додати переклад гри для PS Vita в каталог, і скіли для ШІ-агентів, які допомагають перекласти гру українською.");
+    case "/mcp":
+      return simple(path, `MCP для ШІ-агентів: надіслати переклад у ${SITE}`,
+        "Безкоштовний MCP-сервер PS Vita UA Hub: Claude чи інший ШІ-агент сам збере й перевірить пакет з українським перекладом гри для PS Vita і надішле заявку в каталог.",
+        "MCP для ШІ-агентів",
+        "MCP-сервер працює на вашому комп'ютері. Агент збирає пакет з теки rePatch, перевіряє його за правилами сайту й надсилає заявку, коли ви підтвердите її кодом з листа.");
     case "/upload":
       return simple(path, "Додати свій український переклад гри для PS Vita",
         "Додайте свій український переклад гри для PS Vita: виберіть теку rePatch і теку гри, сайт сам підготує й перевірить файли, після модерації переклад з'явиться в PS Vita UA Hub.",
@@ -199,7 +205,7 @@ function catalogPage(list: Item[]): Page {
     index: true,
     body: `<main class="page"><h1>Українські переклади ігор для PS Vita</h1>
 <p>${esc(description)}</p>
-<p><a href="/install">Як встановити PS Vita UA Hub</a> · <a href="/upload">Додати свій переклад</a> · <a href="/translators">Перекладачам</a></p>
+<p><a href="/install">Як встановити PS Vita UA Hub</a> · <a href="/upload">Додати свій переклад</a> · <a href="/translators">Перекладачам</a> · <a href="/mcp">MCP</a></p>
 <ul>${rows.join("")}</ul></main>`,
     jsonLd: { "@context": "https://schema.org", "@type": "WebSite", name: SITE, inLanguage: "uk" },
   };
@@ -262,16 +268,16 @@ function plural(n: number): string {
   return "перекладів";
 }
 
-function oneLine(text: string): string {
+export function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-function clip(text: string, max: number): string {
+export function clip(text: string, max: number): string {
   if (text.length <= max) return text;
   const cut = text.slice(0, max - 1);
   return `${cut.slice(0, cut.lastIndexOf(" ") > max / 2 ? cut.lastIndexOf(" ") : cut.length)}…`;
 }
 
-function esc(text: string): string {
+export function esc(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }

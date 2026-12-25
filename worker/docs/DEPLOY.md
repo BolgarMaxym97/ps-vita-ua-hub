@@ -126,3 +126,28 @@ curl -s https://psvita-ua-hub.<акаунт>.workers.dev/v1/catalog | head -c 20
 (розмір) і ховає запис з каталогу, поки воно не запрацює знову. Застосунок (з 1.0.0) завантажує VPK через
 `GET /v1/vpk/<slug>` (Worker бере посилання з D1 і передає байти, з Range), звіряє розмір і sha256 з
 каталогу, розпаковує й ставить через системний інсталятор. Сайт дає й пряме посилання на VPK.
+
+## MCP, стрічка новин і резервний модератор
+
+Порядок важливий: код звертається до нових таблиць, тож спершу міграції.
+
+1. **Резервний модератор** (необов'язково). Людина натискає **Start** у боті Vita, інакше Telegram не дасть їй
+   писати; свій ID дізнається в @userinfobot:
+   ```bash
+   npx wrangler secret put BACKUP_TG_ID
+   ```
+   Заявка, яка чекає рішення понад `vars.BACKUP_AFTER_HOURS` (24) годин, з наступним Cron приходить і їй: ті самі
+   кнопки, без пошти автора. Вирішує той, хто натисне перший. Вимкнути: `npx wrangler secret delete BACKUP_TG_ID`.
+2. **Міграції й деплой:**
+   ```bash
+   npx wrangler d1 migrations apply psvita-ua-hub --remote   # очікуй 0005_backup_moderator, 0006_catalog_events, 0007_email_codes ✅
+   npx wrangler deploy
+   curl -s "https://psvita-ua-hub.bolgar-maxym.workers.dev/api/v1/updates?limit=1"            # очікуй {"items":[{"id":"new-…
+   curl -s -o /dev/null -w "%{http_code}\n" https://psvita-ua-hub.bolgar-maxym.workers.dev/feed/   # очікуй 200
+   curl -s -o /dev/null -w "%{http_code}\n" https://psvita-ua-hub.bolgar-maxym.workers.dev/mcp     # очікуй 200
+   ```
+3. **MCP-сервер у npm** — одразу після деплою, бо сторінка `/mcp` уже дає команду встановлення:
+   [docs/MCP.md](../../docs/MCP.md).
+
+Стрічка: [docs/FEED.md](../../docs/FEED.md). Події пишуть тригери на `translations`, тож переклад, доданий руками
+через SQL, теж у неї потрапляє.
