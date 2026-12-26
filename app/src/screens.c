@@ -1369,7 +1369,7 @@ static void scr_help(void) {
     gfx_text(42, ty, W_BOLD, 13, C_MUTED, "Новини й допомога");
     gfx_text(42, ty + 20, W_BOLD, 18, C_ACCENT_TEXT, HUB_TELEGRAM);
     gfx_text(42, ty + 56, W_BOLD, 13, C_MUTED, "Сайт");
-    gfx_text(42, ty + 76, W_BOLD, 18, C_ACCENT_TEXT, "psvita-ua-hub.bolgar-maxym.workers.dev");
+    gfx_text(42, ty + 76, W_BOLD, 18, C_ACCENT_TEXT, "psvita.uagamehub.com");
     gfx_text(42, ty + 112, W_BOLD, 13, C_MUTED, "Шрифт");
     gfx_text(42, ty + 132, W_REG, 14, C_TEXT, "Manrope, SIL Open Font License");
   }

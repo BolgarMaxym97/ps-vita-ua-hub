@@ -14,7 +14,7 @@ include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
 set(VITA_APP_NAME "PS Vita UA Hub")
 set(VITA_TITLEID  "UAHB00001")
 set(VITA_VERSION  "01.00")
-set(HUB_VERSION   "1.0.0" CACHE STRING "Version the app reports (User-Agent, stats, self-update)")
+set(HUB_VERSION   "1.0.1" CACHE STRING "Version the app reports (User-Agent, stats, self-update)")
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=gnu11 -O2 -Wall")
 
