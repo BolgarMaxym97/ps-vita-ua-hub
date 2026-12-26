@@ -8,6 +8,7 @@ import { serveVpk } from "./vpk";
 import { checkLinks } from "./links";
 import { handleOwners } from "./owner";
 import { outbound } from "./outbound";
+import { announceChanges } from "./indexnow";
 import { isPage, robots, servePage, sitemap } from "./seo";
 import { handleSubmissions, sweep } from "./submissions";
 import { handleTelegram } from "./telegram";
@@ -67,11 +68,12 @@ export default {
   },
 
   // Hourly (wrangler.jsonc "triggers"): drops submissions whose time ran out, measures R2, tries
-  // the VPK links not tried for a day, forgets the feedback letters' counts of days gone by.
+  // the VPK links not tried for a day, forgets the feedback letters' counts of days gone by, tells Bing what changed.
   async scheduled(_controller, env): Promise<void> {
     await sweep(env, outbound(env));
     await sweepFeedbackSends(env.DB);
     await checkLinks(env, outbound(env));
+    await announceChanges(env);
   },
 } satisfies ExportedHandler<Env>;
 

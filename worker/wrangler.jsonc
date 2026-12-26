@@ -50,6 +50,9 @@
 		// The public address: canonical, sitemap, feeds, and the links in letters and messages. Not taken
 		// from the request: Telegram, GitHub Actions and the app come to the workers.dev address.
 		"SITE_URL": "https://psvita.uagamehub.com",
+		// IndexNow (src/indexnow.ts). Not a secret: web/public/4bfbfa1359a57dc97a94fd06c0f13f83.txt shows it to everyone,
+		// which proves the site is ours. Changing it means renaming that file.
+		"INDEXNOW_KEY": "4bfbfa1359a57dc97a94fd06c0f13f83",
 		// Pages opened at the workers.dev address go to SITE_URL with this status: "302", then "301"
 		// once it proved right (browsers remember a 301). "" - they open there as before. src/seo.ts
 		"MOVED_STATUS": "301",
