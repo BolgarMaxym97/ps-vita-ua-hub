@@ -7,6 +7,7 @@
 // /sitemap.xml lists the pages worth indexing. Both read the in-memory catalog (catalog.ts), so a
 // page view costs no D1 reads beyond what /v1/catalog already does.
 
+import { others } from "../web/src/others";
 import { cachedCatalog } from "./catalog";
 
 const SITE = "PS Vita UA Hub";
@@ -17,6 +18,7 @@ interface Item {
   version: string;
   updated: string;
   description: string | null;
+  changelog: string | null;
   authors: string | null;
   text: number | null;
   textures: number | null;
@@ -25,15 +27,18 @@ interface Item {
   variants: { region: string; tid: string; app_ver: string }[];
 }
 
+// web/public/og.jpg, 1200 x 630
+const OG_IMAGE = "/og.jpg";
+
 interface Page {
   status: number;
   title: string;
   description: string;
   path: string; // canonical
   index: boolean;
-  image?: string; // path of a picture for link previews
+  image?: string; // path of a picture for link previews; without one, OG_IMAGE
   body: string; // HTML for #root
-  jsonLd?: object;
+  jsonLd?: (origin: string) => object;
 }
 
 // The routes worker/web/src/App.tsx knows; wrangler.jsonc "run_worker_first" sends them here.
@@ -81,9 +86,10 @@ export async function servePage(request: Request, env: Env): Promise<Response> {
     `<meta property="og:title" content="${esc(page.title)}">`,
     `<meta property="og:description" content="${esc(page.description)}">`,
     `<meta property="og:url" content="${esc(origin + page.path)}">`,
-    page.image ? `<meta property="og:image" content="${esc(origin + page.image)}">` : "",
-    `<meta name="twitter:card" content="${page.image ? "summary_large_image" : "summary"}">`,
-    page.jsonLd ? `<script type="application/ld+json">${JSON.stringify(page.jsonLd).replace(/</g, "\\u003c")}</script>` : "",
+    `<meta property="og:image" content="${esc(origin + (page.image ?? OG_IMAGE))}">`,
+    page.image ? "" : `<meta property="og:image:width" content="1200">\n    <meta property="og:image:height" content="630">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
+    page.jsonLd ? `<script type="application/ld+json">${JSON.stringify(page.jsonLd(origin)).replace(/</g, "\\u003c")}</script>` : "",
   ].filter(Boolean).join("\n    ");
 
   const rewritten = new HTMLRewriter()
@@ -158,7 +164,7 @@ function describe(path: string, list: Item[]): Page {
   const translation = /^\/t\/([a-z0-9-]+)$/.exec(path);
   if (translation) {
     const item = list.find((i) => i.slug === translation[1]);
-    return item ? translationPage(item) : notFound(path);
+    return item ? translationPage(item, others(list, item.slug)) : notFound(path);
   }
 
   switch (path) {
@@ -219,11 +225,12 @@ function catalogPage(list: Item[]): Page {
 <p>${esc(description)}</p>
 <p><a href="/install">Як встановити PS Vita UA Hub</a> · <a href="/upload">Додати свій переклад</a> · <a href="/translators">Перекладачам</a> · <a href="/mcp">MCP</a></p>
 <ul>${rows.join("")}</ul></main>`,
-    jsonLd: { "@context": "https://schema.org", "@type": "WebSite", name: SITE, inLanguage: "uk" },
+    // Google takes the site's name in search results from here; url is required
+    jsonLd: (origin) => ({ "@context": "https://schema.org", "@type": "WebSite", name: SITE, url: `${origin}/`, inLanguage: "uk" }),
   };
 }
 
-function translationPage(item: Item): Page {
+function translationPage(item: Item, more: Item[]): Page {
   const title = `${item.title} українською — переклад для PS Vita | ${SITE}`;
   const regions = [...new Set(item.variants.map((v) => v.tid))].join(", ");
   const facts = [
@@ -238,6 +245,8 @@ function translationPage(item: Item): Page {
     160,
   );
   const picture = item.web_image ?? item.banner;
+  // the lines Translation.tsx shows
+  const changes = (item.changelog ?? "").split("\n").map((line) => line.replace(/^[-*•]\s*/, "").trim()).filter(Boolean);
   return {
     status: 200,
     title,
@@ -249,7 +258,35 @@ function translationPage(item: Item): Page {
 <h1>${esc(item.title)} — український переклад</h1>
 <p>${esc(facts)}.</p>
 ${item.description ? `<p>${esc(item.description)}</p>` : ""}
-<p>Встановлюється однією кнопкою через застосунок <a href="/install">PS Vita UA Hub</a> на PS Vita з HENkaku.</p></main>`,
+${changes.length ? `<h2>Що нового у ${esc(item.version)}</h2><ul>${changes.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>` : ""}
+<p>Встановлюється однією кнопкою через застосунок <a href="/install">PS Vita UA Hub</a> на PS Vita з HENkaku.</p>
+<h2>Інші переклади для PS Vita</h2>
+<ul>${more.map((i) => `<li><a href="/t/${esc(i.slug)}">${esc(i.title)}</a></li>`).join("")}</ul></main>`,
+    jsonLd: (origin) => ({
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "CreativeWork",
+          name: `${item.title} — український переклад`,
+          description,
+          url: `${origin}/t/${item.slug}`,
+          inLanguage: "uk",
+          version: item.version,
+          dateModified: item.updated,
+          isAccessibleForFree: true,
+          about: { "@type": "VideoGame", name: item.title, gamePlatform: "PS Vita" },
+          ...(item.authors ? { creditText: item.authors } : {}),
+          ...(picture ? { image: `${origin}/v1/f/${picture.key}` } : {}),
+        },
+        {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "Українські переклади", item: `${origin}/` },
+            { "@type": "ListItem", position: 2, name: item.title, item: `${origin}/t/${item.slug}` },
+          ],
+        },
+      ],
+    }),
   };
 }
 
