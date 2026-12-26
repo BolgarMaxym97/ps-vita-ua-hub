@@ -25,7 +25,7 @@
 - **Ставить і програми з каталогу.** Homebrew-програми українською встановлюються тією ж кнопкою, без VitaShell.
 - Пошук, фільтр, скріншоти перекладів, оновлення перекладів і самого хаба.
 
-Каталог, інструкція з встановлення й додавання перекладів: [psvita-ua-hub.bolgar-maxym.workers.dev](https://psvita-ua-hub.bolgar-maxym.workers.dev).
+Каталог, інструкція з встановлення й додавання перекладів: [psvita.uagamehub.com](https://psvita.uagamehub.com).
 
 | Сторінка гри | Кілька ігор на консолі |
 |:---:|:---:|
@@ -59,9 +59,9 @@
 
 ## Встановлення
 
-1. Завантаж [`UAHub.vpk`](https://psvita-ua-hub.bolgar-maxym.workers.dev/dl/UAHub.vpk) (останній з
+1. Завантаж [`UAHub.vpk`](https://psvita.uagamehub.com/dl/UAHub.vpk) (останній з
    [Releases](https://github.com/BolgarMaxym97/ps-vita-ua-hub/releases/latest)), скопіюй на консоль і встанови
-   через VitaShell. Покроково: [сторінка встановлення](https://psvita-ua-hub.bolgar-maxym.workers.dev/install).
+   через VitaShell. Покроково: [сторінка встановлення](https://psvita.uagamehub.com/install).
 2. Запусти **PS Vita UA Hub**. Якщо він попросить перезавантажити консоль, погодься.
 3. Вибери гру й натисни «Встановити переклад».
 4. Якщо після встановлення є підказка про мову, вибери в налаштуваннях гри саме її.
@@ -139,9 +139,9 @@ npm run dev:web    # сайт; API — з `npm run dev` поруч
 перекладу в [FILLING.md](worker/docs/FILLING.md). Нові переклади віддаються в
 [RSS і JSON](docs/FEED.md), розробка MCP — у [docs/MCP.md](docs/MCP.md).
 
-**Маєш готовий переклад?** Додай його сам на [сайті](https://psvita-ua-hub.bolgar-maxym.workers.dev/upload):
+**Маєш готовий переклад?** Додай його сам на [сайті](https://psvita.uagamehub.com/upload):
 перетягни теку rePatch (або ZIP) і розшифровану гру, сайт порахує дельти у браузері, перевірить пакет і передасть
-на модерацію. Покроково: [для перекладачів](https://psvita-ua-hub.bolgar-maxym.workers.dev/translators),
+на модерацію. Покроково: [для перекладачів](https://psvita.uagamehub.com/translators),
 [docs/UPLOAD.md](docs/UPLOAD.md). З ШІ-агента — через [MCP-сервер](mcp/README.md). Питання — у [Telegram](https://t.me/side_quest_ua).
 
 ## Ліцензія й подяки
@@ -161,6 +161,6 @@ It finds your games, sets up the rePatch plugin if it is missing, downloads a sm
 translated files from your own copy on the console. Game files are never modified or distributed, and removing a
 translation restores the game. Requires taiHEN with unsafe homebrew enabled. The interface is in Ukrainian.
 Download [`UAHub.vpk`](https://github.com/BolgarMaxym97/ps-vita-ua-hub/releases/latest) and install it with VitaShell,
-or search for `hub` in VitaDB Downloader, NeoVitaDB Downloader or VitaForge; the hub updates itself afterwards. Catalog and install guide: [psvita-ua-hub.bolgar-maxym.workers.dev](https://psvita-ua-hub.bolgar-maxym.workers.dev).
+or search for `hub` in VitaDB Downloader, NeoVitaDB Downloader or VitaForge; the hub updates itself afterwards. Catalog and install guide: [psvita.uagamehub.com](https://psvita.uagamehub.com).
 Translators add their work on the site's upload page: the browser computes the deltas from the translation folder and
 the decrypted game, so no game files are uploaded.

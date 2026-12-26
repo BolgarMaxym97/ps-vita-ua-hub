@@ -132,7 +132,7 @@ async function acceptVerdict(request: Request, env: Env, ctx: ExecutionContext, 
               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ? AND status = 'validating'`,
     ).bind(JSON.stringify(report), patchSha, row.id).run();
     const checked = { ...row, status: "review", report_json: JSON.stringify(report), patch_sha256: patchSha };
-    ctx.waitUntil(notifyModerator(env, out, checked, new URL(request.url).origin));
+    ctx.waitUntil(notifyModerator(env, out, checked, env.SITE_URL));
     return json({ status: "review" });
   }
 
@@ -144,7 +144,7 @@ async function acceptVerdict(request: Request, env: Env, ctx: ExecutionContext, 
   const first = verdict.issues.find((i) => i.level === "error")?.message ?? "Перевірка не пройшла.";
   ctx.waitUntil(notifyFailure(env, out, failureOf(row, first)));
   if (row.email) {
-    const link = `${new URL(request.url).origin}/my`;
+    const link = `${env.SITE_URL}/my`;
     ctx.waitUntil(out.sendEmail(row.email, `Заявка #${row.id} не пройшла перевірку — PS Vita UA Hub`, failedLetter(row.id, link)));
   }
   return json({ status: "failed" });

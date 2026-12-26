@@ -5,7 +5,7 @@ PS Vita UA Hub віддає нові переклади й оновлення д
 
 | | |
 |---|---|
-| Базова адреса | `https://psvita-ua-hub.bolgar-maxym.workers.dev` |
+| Базова адреса | `https://psvita.uagamehub.com` (попередня, `https://psvita-ua-hub.bolgar-maxym.workers.dev`, працює далі) |
 | Методи | `GET`, `HEAD` (і `OPTIONS` для CORS) |
 | CORS | `Access-Control-Allow-Origin: *` |
 | Дати | ISO 8601 в UTC: `2026-12-24T18:00:00Z` |
@@ -42,14 +42,14 @@ PS Vita UA Hub віддає нові переклади й оновлення д
       "date": "2026-12-24T18:00:00Z",
       "title": "Оновлення перекладу: Killzone: Mercenary (PS Vita) — v1.1.0",
       "summary": "Оновлення перекладу: Killzone: Mercenary (PS Vita) — v1.1.0. Виправлено титри. Від Side Quest.",
-      "url": "https://psvita-ua-hub.bolgar-maxym.workers.dev/t/killzone-mercenary",
+      "url": "https://psvita.uagamehub.com/t/killzone-mercenary",
       "game": {
         "slug": "killzone-mercenary",
         "title": "Killzone: Mercenary",
         "platform": { "slug": "psvita", "name": "PlayStation Vita", "short": "PS Vita" },
         "description": "…",
-        "url": "https://psvita-ua-hub.bolgar-maxym.workers.dev/t/killzone-mercenary",
-        "cover": "https://psvita-ua-hub.bolgar-maxym.workers.dev/v1/f/killzone-mercenary/web.jpg"
+        "url": "https://psvita.uagamehub.com/t/killzone-mercenary",
+        "cover": "https://psvita.uagamehub.com/v1/f/killzone-mercenary/web.jpg"
       },
       "translation": { "by": "Side Quest", "authors_url": null, "progress_text": 100, "progress_gfx": 90 },
       "release": { "version": "1.1.0", "changelog_text": "Виправлено титри" }

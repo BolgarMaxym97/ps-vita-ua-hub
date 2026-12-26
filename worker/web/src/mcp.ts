@@ -5,7 +5,7 @@
 export const MCP_FILE = "downloads/ps-vita-ua-hub-mcp.js";
 export const MCP_LICENCES = "downloads/ps-vita-ua-hub-mcp-licenses.txt";
 
-const CODE = `fetch('https://psvita-ua-hub.bolgar-maxym.workers.dev/${MCP_FILE}').then(r=>r.text()).then(eval)`;
+const CODE = `fetch('https://psvita.uagamehub.com/${MCP_FILE}').then(r=>r.text()).then(eval)`;
 
 export const MCP_COMMAND = `claude mcp add ps-vita-ua-hub -- node -e "${CODE}"`;
 export const MCP_CONFIG = JSON.stringify({ mcpServers: { "ps-vita-ua-hub": { command: "node", args: ["-e", CODE] } } }, null, 2);

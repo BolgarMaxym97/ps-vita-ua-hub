@@ -1,7 +1,7 @@
 # Як надіслати переклад у PS Vita UA Hub
 
-Сайт: <https://psvita-ua-hub.bolgar-maxym.workers.dev/upload>. Та сама інструкція з картинками сторінки —
-<https://psvita-ua-hub.bolgar-maxym.workers.dev/translators#upload>.
+Сайт: <https://psvita.uagamehub.com/upload>. Та сама інструкція з картинками сторінки —
+<https://psvita.uagamehub.com/translators#upload>.
 
 На консолі переклад — це тека `ux0:rePatch/<Title ID>` з файлами гри, які ви змінили: консоль бере їх замість
 оригінальних, сама гра лишається як була. Гравцям ці файли цілими не потрібні, бо в кожного є своя копія гри. Тому

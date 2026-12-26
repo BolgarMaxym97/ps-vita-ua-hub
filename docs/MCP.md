@@ -32,7 +32,7 @@ claude mcp add hub-dev --env HUB_URL=http://localhost:8787 -- node "$PWD/dist/in
 деплою, має мовчки чекати (Ctrl+C):
 
 ```bash
-node -e "fetch('https://psvita-ua-hub.bolgar-maxym.workers.dev/downloads/ps-vita-ua-hub-mcp.js').then(r=>r.text()).then(eval)"
+node -e "fetch('https://psvita.uagamehub.com/downloads/ps-vita-ua-hub-mcp.js').then(r=>r.text()).then(eval)"
 ```
 
 Чому не `npx`: за адресою він лишає в кеші першу версію, а npm 12 типово не ставить пакетів за

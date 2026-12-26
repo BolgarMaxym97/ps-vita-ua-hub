@@ -47,10 +47,18 @@ export function isPage(pathname: string): boolean {
   );
 }
 
+// The site moved from workers.dev to SITE_URL. Only its pages: the API, files, feeds and downloads
+// never come here and answer at both addresses. A visitor's submissions stay where they were made:
+// the cookie that opens them belongs to that address.
+function isMoved(url: URL, path: string, env: Env): boolean {
+  return Boolean(env.MOVED_STATUS) && url.hostname.endsWith(".workers.dev") && path !== "/my" && !path.startsWith("/submission/");
+}
+
 export async function servePage(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   // One address per page: a trailing slash moves to the canonical one.
   const to = url.pathname.replace(/\/+$/, "") || "/";
+  if (isMoved(url, to, env)) return Response.redirect(`${env.SITE_URL}${to}${url.search}`, Number(env.MOVED_STATUS));
   if (to !== url.pathname) return Response.redirect(`${url.origin}${to}${url.search}`, 301);
 
   const shell = await env.ASSETS.fetch(new Request(`${url.origin}/`));
@@ -62,7 +70,7 @@ export async function servePage(request: Request, env: Env): Promise<Response> {
     return shell; // D1 down: the plain SPA still loads and shows its own error
   }
   const page = describe(url.pathname, list);
-  const origin = url.origin;
+  const origin = env.SITE_URL; // not the request's own address: the site answers at two
 
   const head = [
     `<link rel="canonical" href="${esc(origin + page.path)}">`,
@@ -92,17 +100,21 @@ export async function servePage(request: Request, env: Env): Promise<Response> {
 }
 
 // Served here rather than as a file: the Sitemap line must be a full address, and the site's comes
-// from the request (workers.dev now, maybe a domain later).
-export function robots(request: Request): Response {
-  const { origin } = new URL(request.url);
+// from SITE_URL, not from the request.
+// Allowed under /v1/: what the pages load as they open. Googlebot runs the SPA, which replaces the
+// HTML above, and a forbidden request leaves an error message as the page's text.
+export function robots(request: Request, env: Env): Response {
   const body = `User-agent: *
+Allow: /v1/catalog
 Allow: /v1/f/
+Allow: /v1/upload/status
+Allow: /v1/feedback
 Disallow: /v1/
 Disallow: /dl/
 Disallow: /my
 Disallow: /submission/
 
-Sitemap: ${origin}/sitemap.xml
+Sitemap: ${env.SITE_URL}/sitemap.xml
 `;
   return new Response(request.method === "HEAD" ? null : body, {
     headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" },
@@ -110,7 +122,7 @@ Sitemap: ${origin}/sitemap.xml
 }
 
 export async function sitemap(request: Request, env: Env): Promise<Response> {
-  const { origin } = new URL(request.url);
+  const origin = env.SITE_URL;
   const list = await items(env);
   const newest = list.map((i) => i.updated.slice(0, 10)).sort().at(-1);
   const urls: [string, string | undefined][] = [

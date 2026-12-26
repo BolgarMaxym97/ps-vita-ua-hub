@@ -54,9 +54,9 @@ Guerrilla: PSARC, RTTIBin `.core`, латки `.pspatch`). Що з цього з
 
 ## Надіслати в PS Vita UA Hub
 
-Сайт: https://psvita-ua-hub.bolgar-maxym.workers.dev/upload, покрокова інструкція: `/translators#upload`.
+Сайт: https://psvita.uagamehub.com/upload, покрокова інструкція: `/translators#upload`.
 
-**З агента — через MCP** (команда: https://psvita-ua-hub.bolgar-maxym.workers.dev/mcp): `check_submission` з
+**З агента — через MCP** (команда: https://psvita.uagamehub.com/mcp): `check_submission` з
 `editions` (теки `rePatch/<TITLE_ID>`, `app`, `patch`) сам збирає й перевіряє пакет, `submit` надсилає заявку. Картинки
 готуєш ти (`tools/make-pictures.py` у репозиторії хабу або Pillow): іконка 128×128 PNG, банер 960×150 JPEG, скріншоти
 960×544 JPEG. Права на переклад, пошту й код з листа називає людина; не вигадуй і не заходь у пошту. Без MCP — через сайт:

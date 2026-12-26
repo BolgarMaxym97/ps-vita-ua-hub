@@ -60,7 +60,7 @@ export default {
       if (response) return response;
     }
     if (pathname === `/dl/${VPK_NAME}`) return only(request, ["GET", "HEAD"]) ?? serveLatestVpk(fetch, request);
-    if (pathname === "/robots.txt") return only(request, ["GET", "HEAD"]) ?? robots(request);
+    if (pathname === "/robots.txt") return only(request, ["GET", "HEAD"]) ?? robots(request, env);
     if (pathname === "/sitemap.xml") return only(request, ["GET", "HEAD"]) ?? sitemap(request, env);
     if (isPage(pathname)) return only(request, ["GET", "HEAD"]) ?? servePage(request, env);
     return new Response(null, { status: 404 });

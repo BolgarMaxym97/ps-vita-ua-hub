@@ -37,6 +37,19 @@ curl -s https://psvita-ua-hub.<акаунт>.workers.dev/v1/catalog | head -c 20
 
 Базова адреса Worker живе в застосунку однією константою. Коли домен зміниться, міняється лише вона.
 
+## Домен psvita.uagamehub.com
+
+Сайт живе на `https://psvita.uagamehub.com` (`routes` і `vars.SITE_URL` у `wrangler.jsonc`; DNS і
+сертифікат створює `wrangler deploy`). Адреса `workers.dev` — той самий Worker, і вона **має працювати
+завжди**: на неї ходять застосунок, вебхук Telegram, `HUB_URL` GitHub Actions і всі, хто підключив MCP
+чи RSS до переїзду. Не вимикай `workers_dev` і не перейменовуй Worker.
+
+- `vars.MOVED_STATUS`: `""` — сторінки відкриваються на обох адресах; `"302"` або `"301"` — сторінки
+  зі старої адреси ведуть на нову. `/my` і `/submission/*` лишаються: їхні cookie прив'язані до адреси.
+  API, файли, RSS і завантаження не редиректяться ніколи (`worker/src/seo.ts`).
+- Віджет Turnstile (спільний з 3DS) має містити `uagamehub.com` (разом з піддоменами) і `workers.dev`-адресу.
+- У зоні `uagamehub.com` не вмикай Bot Fight Mode: він блокує RSS-читалки, ботів і MCP.
+
 ## Прод (розгорнуто 2026-12-11)
 
 - Адреса: `https://psvita-ua-hub.bolgar-maxym.workers.dev`. Застосунок ходить лише по HTTPS з перевіркою

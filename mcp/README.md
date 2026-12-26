@@ -1,7 +1,7 @@
 # ps-vita-ua-hub-mcp
 
 MCP-сервер для авторів українських перекладів ігор PS Vita: ваш ШІ-агент сам збирає й перевіряє
-пакет і надсилає його в каталог [PS Vita UA Hub](https://psvita-ua-hub.bolgar-maxym.workers.dev). Без форми на сайті.
+пакет і надсилає його в каталог [PS Vita UA Hub](https://psvita.uagamehub.com). Без форми на сайті.
 
 Потрібен Node.js 20 або новіший.
 
@@ -10,7 +10,7 @@ MCP-сервер для авторів українських перекладі
 Claude Code:
 
 ```bash
-claude mcp add ps-vita-ua-hub -- node -e "fetch('https://psvita-ua-hub.bolgar-maxym.workers.dev/downloads/ps-vita-ua-hub-mcp.js').then(r=>r.text()).then(eval)"
+claude mcp add ps-vita-ua-hub -- node -e "fetch('https://psvita.uagamehub.com/downloads/ps-vita-ua-hub-mcp.js').then(r=>r.text()).then(eval)"
 ```
 
 Claude Desktop та інші клієнти:
@@ -20,7 +20,7 @@ Claude Desktop та інші клієнти:
   "mcpServers": {
     "ps-vita-ua-hub": {
       "command": "node",
-      "args": ["-e", "fetch('https://psvita-ua-hub.bolgar-maxym.workers.dev/downloads/ps-vita-ua-hub-mcp.js').then(r=>r.text()).then(eval)"]
+      "args": ["-e", "fetch('https://psvita.uagamehub.com/downloads/ps-vita-ua-hub-mcp.js').then(r=>r.text()).then(eval)"]
     }
   }
 }

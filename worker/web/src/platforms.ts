@@ -8,5 +8,5 @@ export interface Platform {
 
 export const PLATFORMS: readonly Platform[] = [
   { id: "vita", title: "PS Vita UA HUB", url: "/", api: "/v1" },
-  { id: "3ds", title: "3DS UA HUB", url: "https://3ds-ua-hub.bolgar-maxym.workers.dev", api: "/v1" },
+  { id: "3ds", title: "3DS UA HUB", url: "https://3ds.uagamehub.com", api: "/v1" },
 ];
