@@ -120,12 +120,26 @@ describe("website pages for search engines", () => {
   });
 
   it("gives the pages of instructions their whole text, without the email address", async () => {
-    for (const [path, text] of [["/install", "VitaShell"], ["/translators", "ukrainian-vita-game-translation"], ["/mcp", "submission_status"]]) {
+    for (const [path, text] of [["/install", "VitaShell"], ["/translators", "ukrainian-vita-game-translation"], ["/mcp", "submission_status"], ["/api-docs", "Щоб його отримати, напишіть мені"]]) {
       const html = await (await SELF.fetch(`${ORIGIN}${path}`)).text();
       expect(html, path).toContain(text);
       expect(html.match(/<h1/g), path).toHaveLength(1);
       expect(html, path).not.toContain("mailto:");
     }
+  });
+
+  it("lists every game in the article, escaped", async () => {
+    await env.DB.exec("INSERT INTO translations (slug, title, kind, version, published) VALUES ('tool', 'Tool', 'vpk', '1.0.0', 1)");
+    const html = await (await SELF.fetch(`${ORIGIN}/games-in-ukrainian`)).text();
+
+    expect(html).toContain("<title>Ігри на PS Vita українською: список і як встановити</title>");
+    expect(html).toContain('<td><a href="/t/kirby">Kirby &lt;Planet&gt; Robobot</a><div class="small muted">Side Quest</div></td><td>100%</td><td>Європа</td>');
+    expect(html).toContain('<td><a href="/t/tool">Tool</a><div class="small muted">окрема програма</div></td><td>—</td><td>будь-який</td>');
+    expect(html).toContain("Зараз у каталозі 2 переклади.");
+    expect(html).not.toContain("Hidden Game");
+    expect(html).not.toContain("{{games}}");
+    expect(html).toContain("Чи працює переклад з ігровою карткою?");
+    expect(jsonLd(html)["@graph"][0]).toMatchObject({ "@type": "Article", url: `${SITE}/games-in-ukrainian` });
   });
 
   it("keeps personal pages out of the index", async () => {
@@ -138,8 +152,10 @@ describe("website pages for search engines", () => {
     expect(sitemap).toContain(`<loc>${SITE}/</loc><lastmod>2026-11-05</lastmod>`);
     expect(sitemap).toContain(`<loc>${SITE}/t/kirby</loc><lastmod>2026-11-05</lastmod>`);
     expect(sitemap).toContain(`<loc>${SITE}/install</loc>`);
+    expect(sitemap).toContain(`<loc>${SITE}/games-in-ukrainian</loc><lastmod>2026-11-05</lastmod>`);
     expect(sitemap).toContain(`<loc>${SITE}/support</loc>`);
     expect(sitemap).toContain(`<loc>${SITE}/mcp</loc>`);
+    expect(sitemap).toContain(`<loc>${SITE}/api-docs</loc>`);
     expect(sitemap).toContain(`<loc>${SITE}/feedback</loc>`);
     expect(sitemap).not.toContain("hidden");
 

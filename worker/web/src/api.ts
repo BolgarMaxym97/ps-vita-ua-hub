@@ -19,6 +19,7 @@ export interface CatalogItem {
   vpk?: { url: string; size: number; sha256: string; tid: string }; // kind vpk only
   version: string;
   released: string | null;
+  added?: string; // when it first appeared in the catalog; older catalogs lack it
   updated: string;
   description: string | null;
   changelog: string | null;
@@ -36,7 +37,7 @@ export interface CatalogItem {
   variants: Variant[];
 }
 
-const byTitle = new Intl.Collator("uk", { sensitivity: "base", numeric: true });
+export const byTitle = new Intl.Collator("uk", { sensitivity: "base", numeric: true });
 
 export async function fetchCatalog(api: string, signal?: AbortSignal): Promise<CatalogItem[]> {
   const response = await fetch(`${api}/catalog`, { signal });
@@ -52,7 +53,7 @@ export function fileUrl(api: string, file: FileRef): string {
   return `${api}/f/${file.key}?v=${file.sha256.slice(0, 12)}`;
 }
 
-// Regions in the order the app lists them. ALL: a homebrew VPK that runs on any console.
+// Regions in the order the app lists them. ALL: a homebrew VPK, which has no variants and runs on any console.
 export const ANY_REGION = "ALL";
 const REGION_ORDER = [ANY_REGION, "EU", "US", "JP", "ASIA"];
 const REGION_LABELS: Record<string, string> = { ALL: "Усі регіони", EU: "Європа", US: "США", JP: "Японія", ASIA: "Азія" };
@@ -62,6 +63,7 @@ export function regionLabel(region: string): string {
 }
 
 export function regionsOf(item: CatalogItem): string[] {
+  if (item.kind === "vpk") return [ANY_REGION];
   const regions = new Set(item.variants.map((v) => v.region));
   return REGION_ORDER.filter((r) => regions.has(r));
 }

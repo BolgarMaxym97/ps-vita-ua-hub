@@ -187,6 +187,33 @@ describe("GET /feed/", () => {
     }
   });
 
+  it("names every title ID of the game once", async () => {
+    await add("mario");
+    await add("bare");
+    await add("tool");
+    await run("UPDATE translations SET kind = 'vpk', vpk_title_id = 'TOOL00001' WHERE slug = 'tool'");
+    const variant = (region: string, tid: string, ver: string) =>
+      run("INSERT INTO variants (slug, region, title_id, app_ver) VALUES ('mario', ?, ?, ?)", region, tid, ver);
+    await variant("US", "PCSE00249", "01.01");
+    await variant("EU", "PCSB00318", "01.00");
+    await variant("EU", "PCSB00318", "01.01"); // another version of the same game
+
+    const text = await (await get("/feed/")).text();
+    expect(text.match(/<hub:titleId.*?<\/hub:titleId>/g)).toEqual([
+      '<hub:titleId region="ALL">TOOL00001</hub:titleId>',
+      '<hub:titleId region="EU">PCSB00318</hub:titleId>',
+      '<hub:titleId region="US">PCSE00249</hub:titleId>',
+    ]);
+    expect(text).toContain("PCSB00318 (EU)&lt;br&gt;PCSE00249 (US)");
+    expect(text.match(/Title ID:/g)).toHaveLength(2); // none for the one without variants
+
+    const { items } = await updates();
+    expect(items.find((e) => e.game.slug === "mario")!.game).toMatchObject({
+      title_ids: [{ region: "EU", title_id: "PCSB00318" }, { region: "US", title_id: "PCSE00249" }],
+    });
+    expect(items.find((e) => e.game.slug === "bare")!.game).toMatchObject({ title_ids: [] });
+  });
+
   it("filters by type and stays valid when empty", async () => {
     await add("mario");
     const text = await (await get("/feed/?type=update")).text();

@@ -7,6 +7,7 @@
 // /sitemap.xml lists the pages worth indexing. Both read the in-memory catalog (catalog.ts), so a
 // page view costs no D1 reads beyond what /v1/catalog already does.
 
+import { GAMES_PATH, GAMES_TITLE, gameRows } from "../web/src/games";
 import { others } from "../web/src/others";
 import { cachedCatalog } from "./catalog";
 
@@ -15,6 +16,8 @@ const SITE = "PS Vita UA Hub";
 interface Item {
   slug: string;
   title: string;
+  kind: "patch" | "vpk";
+  voice: boolean;
   version: string;
   updated: string;
   description: string | null;
@@ -42,7 +45,7 @@ interface Page {
 }
 
 // The routes worker/web/src/App.tsx knows; wrangler.jsonc "run_worker_first" sends them here.
-const PAGES = new Set(["/", "/install", "/translators", "/mcp", "/upload", "/support", "/my", "/feedback"]);
+const PAGES = new Set(["/", "/install", GAMES_PATH, "/translators", "/mcp", "/api-docs", "/upload", "/support", "/my", "/feedback"]);
 
 export function isPage(pathname: string): boolean {
   return (
@@ -60,7 +63,7 @@ function isMoved(url: URL, path: string, env: Env): boolean {
 }
 
 // A page of instructions in full, as the build rendered it (web/prerender.ts); null for the others.
-const PRERENDERED = new Set(["/install", "/translators", "/mcp"]);
+const PRERENDERED = new Set(["/install", GAMES_PATH, "/translators", "/mcp", "/api-docs"]);
 
 async function prerendered(path: string, env: Env): Promise<string | null> {
   if (!PRERENDERED.has(path)) return null;
@@ -88,7 +91,7 @@ export async function servePage(request: Request, env: Env): Promise<Response> {
     return shell; // D1 down: the plain SPA still loads and shows its own error
   }
   const page = describe(url.pathname, list);
-  const body = (await prerendered(url.pathname, env)) ?? page.body;
+  const body = (await prerendered(url.pathname, env))?.replace("{{games}}", () => gamesTable(list)) ?? page.body;
   const origin = env.SITE_URL; // not the request's own address: the site answers at two
 
   const head = [
@@ -148,8 +151,10 @@ export async function sitemap(request: Request, env: Env): Promise<Response> {
   const urls: [string, string | undefined][] = [
     ["/", newest],
     ["/install", undefined],
+    [GAMES_PATH, newest],
     ["/translators", undefined],
     ["/mcp", undefined],
+    ["/api-docs", undefined],
     ["/upload", undefined],
     ["/support", undefined],
     ["/feedback", undefined],
@@ -187,6 +192,8 @@ function describe(path: string, list: Item[]): Page {
         "Покрокова інструкція: встановлення застосунку PS Vita UA Hub на PS Vita з HENkaku через VitaShell, відповіді на часті питання.",
         "Як встановити PS Vita UA Hub",
         "Завантажте UAHub.vpk, скопіюйте його на консоль через VitaShell (FTP або USB) і встановіть. Потрібні HENkaku і VitaShell.");
+    case GAMES_PATH:
+      return gamesPage(list);
     case "/translators":
       return simple(path, "Як зробити український переклад гри для PS Vita — для перекладачів",
         "Як додати або оновити переклад гри для PS Vita з теки rePatch, ZIP чи готового пакета UA Hub. Збереження чернетки, поширені помилки та скіли для ШІ-агентів.",
@@ -197,6 +204,11 @@ function describe(path: string, list: Item[]): Page {
         "Безкоштовний MCP-сервер PS Vita UA Hub: Claude чи інший ШІ-агент сам збере й перевірить пакет з українським перекладом гри для PS Vita і надішле заявку в каталог.",
         "MCP для ШІ-агентів",
         "MCP-сервер працює на вашому комп'ютері. Агент збирає пакет з теки rePatch, перевіряє його за правилами сайту й надсилає заявку, коли ви підтвердите її кодом з листа.");
+    case "/api-docs":
+      return simple(path, "API для сайтів і ботів: українські переклади ігор для PS Vita",
+        "RSS і JSON з новими перекладами без токена, доступ до каталогу з файлами за токеном. Як отримати токен і правила.",
+        "API для сайтів і ботів",
+        "Нові переклади віддають /feed/ (RSS) і /api/v1/updates (JSON) без токена. Доступ до каталогу з файлами — за токеном: щоб його отримати, напишіть автору сайту.");
     case "/upload":
       return simple(path, "Додати свій український переклад гри для PS Vita",
         "Додайте свій український переклад гри для PS Vita: виберіть теку rePatch і теку гри, сайт сам підготує й перевірить файли, після модерації переклад з'явиться в PS Vita UA Hub.",
@@ -237,11 +249,50 @@ function catalogPage(list: Item[]): Page {
     index: true,
     body: `<main class="page"><h1>Українські переклади ігор для PS Vita</h1>
 <p>${esc(description)}</p>
-<p><a href="/install">Як встановити PS Vita UA Hub</a> · <a href="/upload">Додати свій переклад</a> · <a href="/translators">Перекладачам</a> · <a href="/mcp">MCP</a></p>
+<p><a href="/install">Як встановити PS Vita UA Hub</a> · <a href="${GAMES_PATH}">Ігри українською: список і поради</a> · <a href="/upload">Додати свій переклад</a> · <a href="/translators">Перекладачам</a> · <a href="/mcp">MCP</a> · <a href="/api-docs">API</a></p>
 <ul>${rows.join("")}</ul></main>`,
     // Google takes the site's name in search results from here; url is required
     jsonLd: (origin) => ({ "@context": "https://schema.org", "@type": "WebSite", name: SITE, url: `${origin}/`, inLanguage: "uk" }),
   };
+}
+
+// The article's text comes from the build (web/src/pages/Games.tsx), the list from the catalog.
+function gamesPage(list: Item[]): Page {
+  const description = `Повний список українізаторів ігор для PS Vita: ${gameRows(list).length} ${plural(gameRows(list).length)}, автори, регіони. Що потрібно для встановлення і відповіді на часті питання.`;
+  return {
+    ...simple(GAMES_PATH, GAMES_TITLE, description, GAMES_TITLE, ""),
+    jsonLd: (origin) => ({
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Article",
+          headline: GAMES_TITLE,
+          description,
+          url: origin + GAMES_PATH,
+          image: origin + OG_IMAGE,
+          inLanguage: "uk",
+          datePublished: "2026-12-27",
+          dateModified: ["2026-12-27", ...list.map((i) => i.updated.slice(0, 10))].sort().at(-1),
+          author: { "@type": "Person", name: "Max Bolhar", url: "https://github.com/BolgarMaxym97" },
+        },
+        {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "Українські переклади", item: `${origin}/` },
+            { "@type": "ListItem", position: 2, name: "Ігри українською", item: origin + GAMES_PATH },
+          ],
+        },
+      ],
+    }),
+  };
+}
+
+// As GamesTable in web/src/pages/Games.tsx.
+function gamesTable(list: Item[]): string {
+  const rows = gameRows(list);
+  return `<p>Зараз у каталозі ${rows.length} ${plural(rows.length)}. Натисніть на назву, щоб побачити опис, скріншоти й зміни.</p>
+<table class="games"><thead><tr><th scope="col">Гра</th><th scope="col">Текст</th><th scope="col">Регіон</th></tr></thead>
+<tbody>${rows.map((r) => `<tr><td><a href="/t/${esc(r.slug)}">${esc(r.title)}</a>${r.note ? `<div class="small muted">${esc(r.note)}</div>` : ""}</td><td>${r.text}</td><td>${esc(r.regions)}</td></tr>`).join("\n")}</tbody></table>`;
 }
 
 function translationPage(item: Item, more: Item[]): Page {

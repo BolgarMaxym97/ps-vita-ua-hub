@@ -2,10 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { ContactLinks, ContactModal, type ContactReason } from "./components/ContactModal";
 import { Header } from "./components/Header";
 import { Catalog } from "./pages/Catalog";
+import { ApiDocs } from "./pages/ApiDocs";
 import { Feedback } from "./pages/Feedback";
 import { Mcp } from "./pages/Mcp";
 import { MySubmissions, SubmissionPage } from "./pages/MySubmissions";
 import { Translation } from "./pages/Translation";
+import { GAMES_PATH, GAMES_TITLE } from "./games";
+import { Games } from "./pages/Games";
 import { Install } from "./pages/Install";
 import { Support } from "./pages/Support";
 import { Translators } from "./pages/Translators";
@@ -19,8 +22,10 @@ const API = PLATFORMS.find((p) => p.id === "vita")!.api!;
 const DEFAULT_TITLE = "Українські переклади ігор для PS Vita — PS Vita UA Hub";
 const TITLES: Record<string, string> = {
   "/install": "Як встановити PS Vita UA Hub на PS Vita",
+  [GAMES_PATH]: GAMES_TITLE,
   "/translators": "Як зробити український переклад гри для PS Vita — для перекладачів",
   "/mcp": "MCP для ШІ-агентів: надіслати переклад у PS Vita UA Hub",
+  "/api-docs": "API для сайтів і ботів: українські переклади ігор для PS Vita",
   "/upload": "Додати свій український переклад гри для PS Vita",
   "/my": "Мої заявки — PS Vita UA Hub",
   "/support": "Підтримати проєкт — PS Vita UA Hub",
@@ -64,7 +69,9 @@ export function App() {
             <a href={CONTACTS.sideQuest} target="_blank" rel="noreferrer">
               Telegram-канал Side Quest
             </a>
+            <Link href={GAMES_PATH}>Ігри українською: список</Link>
             <a href="/feed/">RSS нових перекладів</a>
+            <Link href="/api-docs">API</Link>
             <Link href="/support">Підтримати проєкт</Link>
             <a href="https://uagamehub.com/">UA Game Hub</a>
           </div>
@@ -84,8 +91,10 @@ function Page({ path, onContact }: { path: string; onContact: (reason: ContactRe
   // keyed by the query: "Додати переклад" from an update form starts a new one.
   if (path === "/upload") return <Upload key={location.search} api={API} onContact={onContact} />;
   if (path === "/install") return <Install />;
+  if (path === GAMES_PATH) return <Games api={API} />;
   if (path === "/translators") return <Translators />;
   if (path === "/mcp") return <Mcp />;
+  if (path === "/api-docs") return <ApiDocs />;
   if (path === "/support") return <Support />;
   // keyed by the query: a link from the error dialog or a translation's page starts a fresh form.
   if (path === "/feedback") return <Feedback key={location.search} api={API} />;

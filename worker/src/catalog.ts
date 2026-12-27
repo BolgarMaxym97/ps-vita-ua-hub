@@ -78,7 +78,7 @@ interface HubFileRow {
 }
 
 export async function buildCatalog(db: D1Database): Promise<string> {
-  const [translations, variants, files, screenshots, installs, hubs, hubFiles] = await db.batch([
+  const [translations, variants, files, screenshots, installs, hubs, hubFiles, added] = await db.batch([
     db.prepare(
       `SELECT slug, title, version, released_at, description, changelog, authors, authors_url, text_pct, textures_pct,
               voice, hint, min_app, icon_sha256, banner_sha256, web_image_sha256, web_image_type, updated_at,
@@ -110,12 +110,15 @@ export async function buildCatalog(db: D1Database): Promise<string> {
       `SELECT f.version, f.path, f.size, f.sha256 FROM hub_files f JOIN hub_releases r ON r.version = f.version
        WHERE r.published = 1 ORDER BY f.path`,
     ),
+    // When it first appeared here: released_at and updated_at move with every update.
+    db.prepare("SELECT slug, MIN(at) AS at FROM catalog_events GROUP BY slug"),
   ]);
 
   const filesByVariant = group(files.results as unknown as FileRow[], (f) => f.variant_id);
   const variantsBySlug = group(variants.results as unknown as VariantRow[], (v) => v.slug);
   const shotsBySlug = group(screenshots.results as unknown as ScreenshotRow[], (s) => s.slug);
   const counts = new Map((installs.results as { slug: string; n: number }[]).map((r) => [r.slug, r.n]));
+  const addedAt = new Map((added.results as { slug: string; at: string }[]).map((r) => [r.slug, r.at]));
 
   const items = (translations.results as unknown as TranslationRow[]).map((t) => ({
     slug: t.slug,
@@ -126,6 +129,8 @@ export async function buildCatalog(db: D1Database): Promise<string> {
     ...(t.kind === "vpk" ? { vpk: { url: t.vpk_url, size: t.vpk_size, sha256: t.vpk_sha256, tid: t.vpk_title_id } } : {}),
     version: t.version,
     released: t.released_at,
+    // for the website's "Нові" sort; the app does not use it
+    added: addedAt.get(t.slug) ?? t.updated_at,
     updated: t.updated_at,
     description: t.description,
     changelog: t.changelog,

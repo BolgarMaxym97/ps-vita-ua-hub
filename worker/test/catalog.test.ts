@@ -39,6 +39,16 @@ describe("GET /v1/catalog", () => {
     );
   });
 
+  it("keeps the date it was added when an update comes", async () => {
+    await seedGame();
+    await env.DB.exec("UPDATE catalog_events SET at = '2026-12-12T00:00:00Z' WHERE slug = 'test-game'");
+    await env.DB.exec("UPDATE translations SET version = '1.3.0', updated_at = '2026-12-20T00:00:00Z' WHERE slug = 'test-game'");
+
+    const catalog = (await (await SELF.fetch(URL)).json()) as { items: any[] };
+
+    expect(catalog.items[0]).toMatchObject({ version: "1.3.0", added: "2026-12-12T00:00:00Z", updated: "2026-12-20T00:00:00Z" });
+  });
+
   it("lists a translation with its variants and their files", async () => {
     await seedGame();
 

@@ -20,8 +20,9 @@ PS Vita UA Hub віддає нові переклади й оновлення д
 лише оновлення.
 
 У `<item>`: `title`, `link` (сторінка перекладу), `guid` (той самий, що `id` у JSON), `pubDate`,
-`category` (PS Vita), `description` (готовий текст без HTML), `content:encoded` (HTML з обкладинкою і
-списком змін), `enclosure` і `media:content` (обкладинка, якщо є).
+`category` (PS Vita), `hub:titleId` (Title ID гри, по одному на кожне видання; атрибут `region` — його регіон, `ALL` — програма для
+будь-якої консолі; простір імен `https://3ds.uagamehub.com/ns/feed`, спільний з 3DS UA Hub), `description` (готовий текст без HTML),
+`content:encoded` (HTML з обкладинкою, списком змін і Title ID), `enclosure` і `media:content` (обкладинка, якщо є).
 
 ## GET /api/v1/updates
 
@@ -49,7 +50,8 @@ PS Vita UA Hub віддає нові переклади й оновлення д
         "platform": { "slug": "psvita", "name": "PlayStation Vita", "short": "PS Vita" },
         "description": "…",
         "url": "https://psvita.uagamehub.com/t/killzone-mercenary",
-        "cover": "https://psvita.uagamehub.com/v1/f/killzone-mercenary/web.jpg"
+        "cover": "https://psvita.uagamehub.com/v1/f/killzone-mercenary/web.jpg",
+        "title_ids": [{ "region": "EU", "title_id": "PCSF00243" }]
       },
       "translation": { "by": "Side Quest", "authors_url": null, "progress_text": 100, "progress_gfx": 90 },
       "release": { "version": "1.1.0", "changelog_text": "Виправлено титри" }
@@ -63,7 +65,7 @@ PS Vita UA Hub віддає нові переклади й оновлення д
 }
 ```
 
-Поля без значення приходять як `null`. Жанрів, року й студій, як у Game Shelf, тут немає.
+Поля без значення приходять як `null`, а `game.title_ids` без видань — як `[]`. Жанрів, року й студій, як у Game Shelf, тут немає.
 
 Типовий цикл бота:
 

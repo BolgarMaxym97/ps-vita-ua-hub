@@ -26,6 +26,7 @@ User-Agent ботів Cloudflare відповідає `403`.
   "items": [{
     "slug": "my-game", "title": "My Game", "version": "1.0.0",
     "released": "2026-12-11", "updated": "2026-12-11T10:00:00Z",
+    "added": "2026-12-11T10:00:00Z", // коли переклад з'явився в каталозі; для сортування на сайті
     "description": "…", "changelog": null, "authors": "…", "authors_url": null,
     "text": 100, "textures": null,  // відсотки; null — невідомо
     "voice": false,                  // є українська озвучка
