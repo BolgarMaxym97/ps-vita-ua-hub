@@ -39,7 +39,10 @@ export function Catalog({ api, onContact }: { api: string; onContact: (reason: C
         <div>
           <h1>Українські переклади ігор для PS Vita</h1>
           <p className="lead">
-            Усе з цього списку встановлюється на консоль однією кнопкою через застосунок PS Vita UA Hub. <Link href="/install">Як встановити Hub →</Link>{" "}
+            Усе з цього списку встановлюється на консоль однією кнопкою через застосунок PS&nbsp;Vita&nbsp;UA&nbsp;Hub.
+          </p>
+          <p className="lead-links">
+            <Link href="/install">Як встановити Hub →</Link>
             <Link href={GAMES_PATH}>Що треба знати про переклади →</Link>
           </p>
         </div>
