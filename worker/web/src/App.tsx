@@ -18,7 +18,7 @@ import { Link, navigate, usePath } from "./router";
 
 const API = PLATFORMS.find((p) => p.id === "vita")!.api!;
 
-const DEFAULT_TITLE = "Українські переклади ігор для PS Vita — PS Vita UA Hub";
+const DEFAULT_TITLE = "Українізатори ігор для PS Vita — українські переклади | PS Vita UA Hub";
 const TITLES: Record<string, string> = {
   "/install": "Як встановити PS Vita UA Hub на PS Vita",
   [GAMES_PATH]: GAMES_TITLE,

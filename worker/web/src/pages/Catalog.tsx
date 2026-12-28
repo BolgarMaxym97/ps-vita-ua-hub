@@ -37,7 +37,7 @@ export function Catalog({ api, onContact }: { api: string; onContact: (reason: C
     <main className="page">
       <div className="page-head">
         <div>
-          <h1>Українські переклади ігор для PS Vita</h1>
+          <h1>Українізатори й українські переклади ігор для PS Vita</h1>
           <p className="lead">
             Усе з цього списку встановлюється на консоль однією кнопкою через застосунок PS&nbsp;Vita&nbsp;UA&nbsp;Hub.
           </p>

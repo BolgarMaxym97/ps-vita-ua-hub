@@ -65,7 +65,7 @@ describe("website pages for search engines", () => {
     expect(response.status).toBe(200);
     const html = await response.text();
 
-    expect(html).toContain("<title>Українські переклади ігор для PS Vita — PS Vita UA Hub</title>");
+    expect(html).toContain("<title>Українізатори ігор для PS Vita — українські переклади | PS Vita UA Hub</title>");
     expect(html).toContain(`<link rel="canonical" href="${SITE}/">`);
     expect(html).toContain('href="/t/kirby">Kirby &lt;Planet&gt; Robobot</a>');
     expect(html).not.toContain("Hidden Game");
@@ -132,7 +132,7 @@ describe("website pages for search engines", () => {
     await env.DB.exec("INSERT INTO translations (slug, title, kind, version, published) VALUES ('tool', 'Tool', 'vpk', '1.0.0', 1)");
     const html = await (await SELF.fetch(`${ORIGIN}/games-in-ukrainian`)).text();
 
-    expect(html).toContain("<title>Ігри на PS Vita українською: список і як встановити</title>");
+    expect(html).toContain("<title>Українізатори для PS Vita: список ігор українською і як встановити</title>");
     expect(html).toContain('<td><a href="/t/kirby">Kirby &lt;Planet&gt; Robobot</a><div class="small muted">Side Quest</div></td><td>100%</td><td>Європа</td>');
     expect(html).toContain('<td><a href="/t/tool">Tool</a><div class="small muted">окрема програма</div></td><td>—</td><td>будь-який</td>');
     expect(html).toContain("Зараз у каталозі 2 переклади.");
